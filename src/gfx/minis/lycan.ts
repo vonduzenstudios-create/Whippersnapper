@@ -4,15 +4,15 @@
 // Channels: `a` = the chain's angle (degrees on screen), `b` = how far it is paid out (0..1),
 // `c` = 1 while it runs on all fours (the front paws reach the floor).
 import { SheetBuilder } from '../pixel';
-import { FormCanvas, ramp } from '../form';
+import { FormCanvas, ramp, made } from '../form';
 import { Rig, Build, Cell, Pose, STAND, V, DEG, keyed, bake, wave, pose } from '../puppet';
 import { IRON, BONE, INK, RIM, rng, toward } from './common';
 
 export const LYCAN_CELL: Cell = { w: 196, h: 124, ax: 92, ay: 118 };
 const BUILD: Build = { k: 1.6, torso: 12, hipR: 4.4, chestR: 7.2, neck: 3.2, headR: 3.6, arm: [9, 8.6, 2.9, 2.0], leg: [7.4, 7.8, 3.6, 2.0], foot: 5.6, shoulder: 2, hipW: 1.2 };
 
-const FUR = ramp('#121216', '#26252e', '#403e4a', '#5e5b68', '#83808e', '#b2aeb8');
-const PALE = ramp('#2a2830', '#56525c', '#86808a', '#b2aab0', '#d8d0cc');
+const FUR = made('fur', '#121216', '#26252e', '#403e4a', '#5e5b68', '#83808e', '#b2aeb8');
+const PALE = made('fur', '#2a2830', '#56525c', '#86808a', '#b2aab0', '#d8d0cc');
 const MANGE = ramp('#3a1a1e', '#682e30', '#925650', '#b8806e');
 const EYE = ramp('#806010', '#e0c020', '#fff8a0');
 const MAW = ramp('#0c0206', '#2a060c', '#5a1018', '#8a2a30');

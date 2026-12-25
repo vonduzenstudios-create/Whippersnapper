@@ -4,16 +4,16 @@
 // Puppet channels: `a` = the briar's angle, `b` = how far it is thrown out (0 coiled .. 1 straight),
 // `c` = how far her roses are open (0..1).
 import { SheetBuilder, PixelCanvas, hex } from './pixel';
-import { FormCanvas, ramp } from './form';
+import { FormCanvas, ramp, made } from './form';
 import { Rig, Build, Cell, Pose, STAND, V, keyed, bake, wave, pose, bust } from './puppet';
 
 export const ABBESS_CELL: Cell = { w: 208, h: 156, ax: 92, ay: 146 };
 const BUILD: Build = { k: 1.5, torso: 12, hipR: 3.8, chestR: 4.6, neck: 2.2, headR: 3.9, arm: [9, 9, 2.3, 1.7], leg: [10, 10, 2, 1.6], foot: 3, shoulder: 1.4, hipW: 1 };
 
-const HABIT = ramp('#04080a', '#0a1614', '#142822', '#203c32', '#305446', '#4a7460');
+const HABIT = made('cloth', '#04080a', '#0a1614', '#142822', '#203c32', '#305446', '#4a7460');
 const LINEN = ramp('#4a4858', '#8a8894', '#bebcc0', '#e2e0dc', '#fafaf4');
 const SKIN = ramp('#2c3430', '#566058', '#869080', '#b0b8a4', '#d4d8c4');
-const THORN = ramp('#100c06', '#2a2010', '#4a3a1c', '#6c582c', '#8e7a44');
+const THORN = made('wood', '#100c06', '#2a2010', '#4a3a1c', '#6c582c', '#8e7a44');
 const ROSE = ramp('#2c0410', '#5e0a1c', '#9a142a', '#cc3040', '#ec6c6c', '#fcb0a8');
 const DARK = ramp('#040406', '#101014');
 const RIM = hex('#c06080');

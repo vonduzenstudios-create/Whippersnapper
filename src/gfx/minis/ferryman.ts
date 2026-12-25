@@ -4,14 +4,14 @@
 // Channels: `a` = the oar's angle (toward its blade end), `b` = the lantern's swing on its chain
 // (degrees), `c` = a coin glinting in his palm (0..1), `d` = which hand holds the oar (0 near .. 1 far).
 import { SheetBuilder } from '../pixel';
-import { FormCanvas, ramp } from '../form';
+import { FormCanvas, ramp, made } from '../form';
 import { Rig, Build, Cell, Pose, STAND, V, DEG, keyed, bake, wave, pose } from '../puppet';
 import { IRON, WOOD, LEATHER, GOLD, INK, RIM, toward, lerpV } from './common';
 
 export const FERRYMAN_CELL: Cell = { w: 200, h: 150, ax: 92, ay: 142 };
 const BUILD: Build = { k: 1.35, torso: 14, hipR: 3.4, chestR: 4.4, neck: 2, headR: 3.4, arm: [10, 9.6, 1.8, 1.4], leg: [11, 11, 2, 1.6], foot: 3.4, shoulder: 1.4, hipW: 1 };
 
-const ROBE = ramp('#060908', '#0e1512', '#18221d', '#24322b', '#36483d', '#506656');
+const ROBE = made('cloth', '#060908', '#0e1512', '#18221d', '#24322b', '#36483d', '#506656');
 const SKIN = ramp('#1e2022', '#3a3e40', '#5a6062', '#7e8486', '#a2a8a8');
 const FLAME = ramp('#0a3a20', '#1a8a40', '#50e070', '#b0ffb0', '#f0fff0');
 

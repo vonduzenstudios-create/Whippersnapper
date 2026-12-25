@@ -2,16 +2,18 @@
 // to his belt, a tall bent hat, and a staff topped with a little armillary sphere.
 // Puppet channels: `a` = the staff's angle, `b` = how brightly its star burns (0..1).
 import { SheetBuilder, PixelCanvas, hex } from './pixel';
-import { FormCanvas, ramp } from './form';
-import { Rig, Build, Cell, Pose, STAND, V, bake, wave, pose, bust } from './puppet';
+import { FormCanvas, made, ramp, strand } from './form';
+import { Rig, Build, Cell, Pose, STAND, V, DEG, bake, wave, pose, bust } from './puppet';
 
 export const STARREADER_CELL: Cell = { w: 160, h: 160, ax: 78, ay: 150 };
-const BUILD: Build = { k: 1.5, torso: 11, hipR: 4, chestR: 4.8, neck: 1.8, headR: 4, arm: [8.5, 8.5, 2.4, 1.9], leg: [9.5, 9.5, 2, 1.6], foot: 3, shoulder: 1.4, hipW: 1 };
+const BUILD: Build = { k: 1.5, torso: 11, hipR: 4, chestR: 4.8, neck: 1.8, headR: 4, arm: [8.5, 8.5, 2.4, 1.5], leg: [9.5, 9.5, 2, 1.6], foot: 3, shoulder: 1.4, hipW: 1 };
 
-const ROBE = ramp('#04040e', '#0a0c22', '#141a3c', '#20305c', '#30487e', '#5070a8');
-const GOLD = ramp('#3a2008', '#7a4c10', '#b88424', '#e4bc50', '#fff0a8');
+const ROBE = made('cloth', '#05040f', '#0b0c26', '#131a44', '#1d2e6a', '#2f4a92', '#5878bc');
+const GOLD = made('metal', '#3a2008', '#7a4c10', '#b88424', '#e4bc50', '#fff0a8');
 const SKIN = ramp('#3a2c34', '#6c5658', '#a08478', '#c8ac98', '#e4d0bc');
 const BEARD = ramp('#3c3a4c', '#6e6c80', '#a4a2b0', '#d4d2da', '#f6f6f8');
+const UNDER = made('cloth', '#1a1028', '#342050', '#54347c', '#7a54a4', '#a484c8');
+const WOOD = made('wood', '#160c10', '#341c1a', '#5a3426', '#865436', '#b07c50');
 const STAR = ramp('#3a60c0', '#80b0ff', '#d0e8ff', '#ffffff');
 const DARK = ramp('#04020a', '#100c1c');
 const RIM = hex('#80a0ff');
@@ -21,58 +23,98 @@ const BASE: Pose = pose(STAND, { lean: 12, head: -6, an1: 50, an2: -10, af1: 100
 export function starreader(P: Pose, cell: Cell = STARREADER_CELL, k = BUILD.k): { f: FormCanvas; head: V } {
   const f = new FormCanvas(cell.w, cell.h);
   const R = new Rig(f, P, { ...BUILD, k }, cell), J = R.J;
-  const sleeve = (sh: V, el: V, hand: V, fore: number) => {
-    f.next();
-    R.limb(sh, el, 2.6, 2.8, ROBE);
-    R.limb(el, hand, 2.8, 4.2, ROBE, 0.9);
-    R.limb(hand, R.at(hand, fore + P.lean + 96, 4.6 + P.sway), 2.8, 1, ROBE, 0.8, () => -0.14);
-    R.limb(R.at(hand, fore + P.lean - 90, 3.6), R.at(hand, fore + P.lean + 90, 3.6), 0.7, 0.7, GOLD, 0.6);
-    f.next();
-    R.limb(hand, R.at(hand, fore + P.lean, 2.6), 1.2, 0.9, SKIN);
-  };
-  R.dim(-0.18, () => sleeve(J.shF, J.elF, J.handF, P.af2));
-  R.robe(ROBE, 20, 8, 4.4, 6);
+  const F = (x: number, y: number) => R.face(x, y), K = (x: number, y: number) => R.body(x, y);
+  const sleeve = (side: 'N' | 'F') => R.sleeve(side, ROBE, SKIN, 4.4, { trim: GOLD, dark: DARK });
+  R.dim(-0.18, () => sleeve('F'));
+  // the robe: night-blue velvet over a paler underrobe, gold along the hem
+  R.robe(UNDER, 20.4, 6.4, 3.8, 6, { x: 2.2, trim: GOLD, trimAt: 0.97 });
+  R.robe(ROBE, 20, 8.6, 4.2, 6, { trim: GOLD, trimAt: 0.92, lining: UNDER, x: -1 });
   R.torso(ROBE, SKIN);
-  // constellations stitched in gold thread
-  const stars: V[] = [[-2.5, -8], [1.5, -5.5], [3.5, -9], [-1, -1.5], [2.5, 2.5], [-3, 5], [1, 8.5], [4.5, 12], [-2, 14]];
-  stars.forEach((s, i) => {
-    const p = R.body(s[0] - P.sway * Math.max(0, s[1]) * 0.12, s[1]);
-    if (i) R.groove(R.body(stars[i - 1][0] - P.sway * Math.max(0, stars[i - 1][1]) * 0.12, stars[i - 1][1]), p, 0.1);
-    R.dot(p, GOLD, 0.7 + (i % 2) * 0.3);
-  });
-  R.limb(R.body(-4.6, 19.4), R.body(5 - P.sway * 2, 19.6), 0.8, 0.8, GOLD, 0.6);
-  // the beard: one long tapering fall, swinging a beat behind him
+  // the constellations stitched on it: stars joined by thread, brighter as his star burns
+  const drift = (y: number) => P.sway * Math.max(0, y) * 0.17;
+  const signs: V[][] = [[[-4, 3], [-2.6, 6.4], [-4.6, 9.4], [-2, 12.4], [-4, 15.6]], [[1.6, 4], [3.4, 7.6], [1.8, 10.4], [4.6, 13], [3, 16.6]], [[-3.2, -8.6], [-1.4, -6.4], [-2.6, -3.6]]];
+  for (const line of signs)
+    line.forEach((s, i) => {
+      const p = K(s[0] - drift(s[1]), s[1]);
+      if (i) R.groove(K(line[i - 1][0] - drift(line[i - 1][1]), line[i - 1][1]), p, 0.1 + P.b * 0.08);
+      R.dot(p, i % 2 ? GOLD : STAR, 0.55 + P.b * 0.45);
+      if (i % 2 === 0) for (const a of k > 2 ? [0, 90, 180, 270] : []) R.dot(R.at(p, a, 0.5), GOLD, 0.6);
+    });
+  // a short cape of ermine-edged velvet, clasped at the throat
   f.next();
-  const chin = R.face(2.4, 3.2);
-  R.limb(chin, R.body(3.4 - P.sway * 1.2, -5), 2.6, 2.2, BEARD);
-  R.limb(R.body(3.4 - P.sway * 1.2, -5), R.body(3 - P.sway * 3, 2.5), 2.2, 0.5, BEARD);
-  // head: a hooked nose, a white brow, eyes lost in shadow
+  f.cloth([[K(-2.6, -12), K(-5.4, -9), K(-6.2 - P.sway, -4.4)], [K(-0.6, -12.4), K(-2, -8), K(-2.6 - P.sway, -2.8)], [K(2, -12.4), K(2.4, -8), K(2 - P.sway, -3)], [K(3.6, -11.6), K(5.4, -9), K(5.6 - P.sway * 0.6, -5)]], ROBE, { folds: 3, trim: BEARD, trimAt: 0.86 });
+  // the girdle: a cord with a bronze astrolabe hung from it
   f.next();
-  R.ball(J.head, 3.8, 4, SKIN, P.lean + P.head);
-  R.limb(R.face(3.4, -0.4), R.face(5.6, 1.4), 1.1, 0.6, SKIN);
-  R.limb(R.face(0.8, -1.8), R.face(4, -1.2 - P.mouth * 0.6), 0.9, 0.6, BEARD);
-  R.dot(R.face(2.8, -0.2), P.b > 0.8 ? STAR : DARK, P.b > 0.8 ? 0.9 : 0.1);
-  if (P.mouth > 0.5) R.limb(R.face(3, 2.6), R.face(3.6, 3.6), 0.8, 0.6, DARK);
+  R.limb(K(-4.2, -0.6), K(4.4, -1), 0.7, 0.7, GOLD);
+  f.tube(strand(K(-2.4, -0.4), 94 + P.sway * 30, 3, 1.7 * k, 0, 8, P.sway * 0.2), 0.4 * k, 0.4 * k, GOLD);
+  const ast = R.at(K(-2.4, -0.4), 94 + P.sway * 30, 6.4);
+  f.next();
+  R.ball(ast, 1.8, 1.8, GOLD);
+  R.ball(ast, 0.9, 0.9, DARK, 0, 0.3);
+  // head: hollow cheeks, a hooked nose, brows like a hedge
+  R.visage(SKIN, { eye: STAR, dark: DARK, brow: BEARD, nose: 0.34, gaunt: 1, jaw: 1, glow: P.b > 0.8, angry: 0.3 + P.mouth * 0.4 });
+  R.limb(F(4, 0.4), F(5.4, 1.9), 0.75, 0.5, SKIN); // the hook of it
+  for (const [x, l] of [[1.2, 1.8], [3.4, 1.2]] as V[]) R.limb(F(x, -1.3 - P.mouth * 0.4), F(x + l, -1.7 - P.mouth * 0.4), 0.65, 0.35, BEARD);
+  // the beard: many long locks, tapering together to his belt, swinging a beat behind him
+  f.next();
+  for (let i = 0; i < 6; i++) f.tube(strand(F(-2.6 + i * 0.3, -1 + i * 0.7), 116 - i * 4 + P.sway * 26, 5, 1.5 * k, 20, 12, P.sway * 0.2 + i * 0.15), 1 * k, 0.3 * k, BEARD); // his hair, behind the ear
+  f.next();
+  const jaw = P.mouth * 0.9;
+  for (let i = 0; i < 7; i++) {
+    const u = i / 6, len = 2.5 + Math.sin(u * 3.14) * 0.9;
+    const root = F(0.4 + u * 3.2, 2 + Math.sin(u * 3.1) * 1.2 + jaw), to = K(3.4 - P.sway * 2.4 + (u - 0.5) * 1.6, -1 + Math.sin(u * 3.1) * 3);
+    const aim = Math.atan2(to[1] - root[1], to[0] - root[0]) / DEG;
+    f.tube(strand(root, aim, 5, len * k, P.sway * 22, 9, P.sway * 0.2 + u * 0.7), (1.5 - Math.abs(u - 0.5) * 0.6) * k, 0.3 * k, BEARD);
+  }
+  for (let i = 0; i < 4; i++) R.groove(F(1 + i * 0.9, 3.4 + jaw), K(2.4 + i * 0.6 - P.sway * 2, -2 + (i % 2) * 2), i % 2 ? 0.14 : -0.2);
+  f.next();
+  f.tube([F(4, 1.8), F(2.6, 2.3), F(1.4, 3.4), F(1, 5)], 0.85 * k, 0.3 * k, BEARD); // the moustache
+  f.tube([F(4.2, 1.9), F(4.9, 3), F(4.8, 4.6)], 0.7 * k, 0.3 * k, BEARD);
+  if (P.mouth > 0.4) R.ball(F(3.3, 3 + jaw * 0.6), 0.8, 0.5 + P.mouth * 0.3, DARK, 0, 0.2);
   // the hat: a tall cone that folds over near the top, a star hanging from the tip
   f.next();
-  R.limb(R.face(-5.4, -2.4), R.face(5.6, -3), 1.2, 1.1, ROBE, 0.7);
-  const mid = R.face(-1.6, -11), tip = R.at(mid, -150 - P.sway * 24, 6.5);
-  R.limb(R.face(-0.2, -3.4), mid, 3.8, 1.8, ROBE);
-  R.limb(mid, tip, 1.8, 0.6, ROBE);
-  R.limb(R.face(-3.6, -3.6), R.face(3.6, -4), 0.8, 0.8, GOLD, 0.6);
-  R.dot(R.face(0.4, -7), GOLD, 0.9);
-  R.stroke(tip, [tip[0], tip[1] + 3 * k], GOLD, 0.6);
-  R.dot([tip[0], tip[1] + 4 * k], STAR, 0.5 + P.b * 0.5);
-  // the staff and its armillary: two rings round a point of light
+  f.tube([F(-6.2, -1 + P.sway * 0.6), F(-3, -2.7), F(1, -3.2), F(4.4, -2.9), F(6.6, -1.7)], 0.9 * k, 0.7 * k, ROBE);
   f.next();
-  const top = R.at(J.handN, P.a, 24), foot = R.at(J.handN, P.a + 180, 14);
-  R.limb(foot, top, 0.8, 0.7, GOLD);
-  const orb = R.at(top, P.a, 4);
-  R.ball(orb, 4, 4, GOLD, 0, 0.5);
-  f.disc(orb[0], orb[1], 2.9 * k, DARK, 0.3);
-  R.limb(R.at(orb, 20, 3.6), R.at(orb, 200, 3.6), 0.5, 0.5, GOLD, 0.5);
-  f.disc(orb[0], orb[1], (0.9 + P.b * 0.9) * k, STAR, 0.4 + P.b * 0.6);
-  sleeve(J.shN, J.elN, J.handN, P.an2);
+  const cone = strand(F(-0.3, -3.2), -98 + P.lean + P.head, 8, 2 * k, -78 - P.sway * 26, 0);
+  f.tube(cone, 3.8 * k, 0.5 * k, ROBE);
+  for (const [i, a] of [[3, 20], [5, 0]] as V[]) R.groove(R.at(cone[i], a + 10, 2.6), R.at(cone[i], a + 170, 2.6), -0.2);
+  for (const [i, off, s] of [[1, 1.4, 1], [2, -0.8, 0.6], [4, 0.6, 1]] as [number, number, number][]) R.dot(R.at(cone[i], P.lean + P.head, off), s > 0.8 ? STAR : GOLD, 0.6 + P.b * 0.4);
+  f.next();
+  f.tube([F(-4, -3.3), F(0, -4.1), F(3.8, -3.7)], 0.75 * k, 0.75 * k, GOLD);
+  const tip = cone[8], hang: V = [tip[0] - P.sway * 2, tip[1] + 3.6 * k];
+  R.stroke(tip, hang, GOLD, 0.6);
+  f.next();
+  for (const a of [0, 90, 180, 270]) R.limb(hang, R.at(hang, a, 1.3), 0.5, 0.2, STAR, 0.5, () => P.b * 0.3);
+  // the staff and its armillary: rings turned at angles round a point of light
+  f.next();
+  const top = R.at(J.handN, P.a, 23), foot = R.at(J.handN, P.a + 180, 14);
+  R.limb(foot, top, 0.75, 0.75, WOOD);
+  for (const d of [4, 12, 20]) R.limb(R.at(R.at(J.handN, P.a, d), P.a + 90, 0.7), R.at(R.at(J.handN, P.a, d), P.a - 90, 0.7), 0.5, 0.5, GOLD);
+  R.limb(foot, R.at(foot, P.a + 180, 1.6), 0.9, 0.4, GOLD);
+  f.next();
+  for (const s of [-1, 1]) f.tube([R.at(top, P.a, -0.5), R.at(R.at(top, P.a, 1.4), P.a + 90 * s, 2.4), R.at(R.at(top, P.a, 3), P.a + 90 * s, 3.4)], 0.7 * k, 0.3 * k, GOLD); // the claw that holds it
+  const orb = R.at(top, P.a, 5.4), turn = P.b * 60;
+  const ring = (rx: number, ry: number, rot: number, front: boolean) => {
+    for (let i = 0; i < 18; i++) {
+      const a = (i / 18) * Math.PI * 2, b = ((i + 1) / 18) * Math.PI * 2;
+      if (Math.sin(a + 0.01) > 0 !== front) continue;
+      const at2 = (t: number): V => [orb[0] + (Math.cos(t) * rx * Math.cos(rot) - Math.sin(t) * ry * Math.sin(rot)) * k, orb[1] + (Math.cos(t) * rx * Math.sin(rot) + Math.sin(t) * ry * Math.cos(rot)) * k];
+      R.stroke(at2(a), at2(b), GOLD, front ? 0.85 : 0.3, k > 2 ? 2 : 1);
+    }
+  };
+  const spin = turn * DEG;
+  ring(4.4, 1.6, 0.4 + spin, false);
+  ring(4.4, 1.8, -0.9 + spin, false);
+  f.next();
+  f.disc(orb[0], orb[1], (1.2 + P.b * 0.9) * k, STAR, 0.25 + P.b * 0.35);
+  f.disc(orb[0], orb[1], (0.6 + P.b * 0.6) * k, STAR, 0.6 + P.b * 0.4);
+  if (P.b > 0.7) for (const a of [0, 90, 180, 270]) R.stroke(R.at(orb, a, 1.8), R.at(orb, a, 3 + P.b), STAR, 0.6);
+  f.next();
+  ring(4.4, 1.6, 0.4 + spin, true);
+  ring(4.4, 1.8, -0.9 + spin, true);
+  ring(4.5, 4.5, 0, true);
+  ring(4.5, 4.5, 0, false);
+  sleeve('N');
   return { f, head: J.head };
 }
 

@@ -2,17 +2,21 @@
 // straw at every cuff, a lantern at his belt and a scythe as long as he is tall.
 // Puppet channels: `a` = the scythe's angle, `b` = how hot his eyes and lantern burn (0..1).
 import { SheetBuilder, PixelCanvas, hex } from './pixel';
-import { FormCanvas, ramp } from './form';
+import { FormCanvas, made, ramp, strand } from './form';
 import { Rig, Build, Cell, Pose, STAND, V, DEG, keyed, bake, wave, pose, bust } from './puppet';
 
 export const REAPER_CELL: Cell = { w: 200, h: 150, ax: 100, ay: 138 };
 const BUILD: Build = { k: 1.5, torso: 12, hipR: 3.6, chestR: 5, neck: 2, headR: 4.2, arm: [10, 10, 1.9, 1.4], leg: [10.5, 10.5, 2.3, 1.6], foot: 3.6, shoulder: 1.6, hipW: 1 };
 
-const SACK = ramp('#2a1e12', '#544024', '#846838', '#b09454', '#d4bc7c', '#eedca4');
-const COAT = ramp('#08060a', '#16101a', '#261c28', '#3a2c38', '#54424e');
+const SACK = made('cloth', '#22160e', '#48321c', '#785a30', '#a6844a', '#ccb074', '#ecd8a0');
+const COAT = made('cloth', '#07060c', '#120f1c', '#201b2e', '#322a42', '#4a3e58', '#6a5a74');
+const LINING = made('cloth', '#1c0408', '#3e0a10', '#66141a', '#8e2824');
+const TROUS = made('cloth', '#0e0a08', '#201814', '#382a20', '#52402e', '#6c563e');
+const RUST = ramp('#2c0c06', '#6a2410', '#a8481c', '#d88038');
+const IRON = made('metal', '#08080e', '#1a1a24', '#343442', '#5a5a6c', '#8c8ca0');
 const STRAW = ramp('#5a3c08', '#9a7010', '#d0a428', '#f4d858');
-const BLADE = ramp('#14161e', '#343a4c', '#6a7488', '#aab4c4', '#eef2f8');
-const WOOD = ramp('#1a0e08', '#3a2212', '#5e3c20', '#825a34');
+const BLADE = made('metal', '#14161e', '#343a4c', '#6a7488', '#aab4c4', '#eef2f8');
+const WOOD = made('wood', '#1a0e08', '#3a2212', '#5e3c20', '#825a34');
 const EMBER = ramp('#7a1c08', '#f06010', '#ffc040', '#fff8c0');
 const DARK = ramp('#040206', '#120a10');
 const RIM = hex('#d05a40');
@@ -22,56 +26,135 @@ const BASE: Pose = pose(STAND, { an1: 60, an2: 0, af1: 30, af2: -30, a: -74, b: 
 export function reaper(P: Pose, cell: Cell = REAPER_CELL, k = BUILD.k): { f: FormCanvas; head: V } {
   const f = new FormCanvas(cell.w, cell.h);
   const R = new Rig(f, P, { ...BUILD, k }, cell), J = R.J;
-  /** Straw bursting out of a cuff. */
-  const tuft = (p: V, ang: number, n = 4) => {
-    for (let i = 0; i < n; i++) R.stroke(p, R.at(p, ang + (i - n / 2) * 22 + P.sway * 10, 2.6 + (i % 2)), STRAW, 0.5 + (i % 3) * 0.2);
+  const F = (x: number, y: number) => R.face(x, y), K = (x: number, y: number) => R.body(x, y);
+  /** Straw bursting out of a cuff: stiff stalks at odd angles, a few bent. */
+  const tuft = (p: V, ang: number, n = 6, long = 1) => {
+    f.next();
+    for (let i = 0; i < n; i++) {
+      const a = ang + (i - (n - 1) / 2) * 17 + P.sway * 10, l = (2.6 + ((i * 7) % 4) * 0.7) * long, m = R.at(p, a, l * 0.6);
+      R.stroke(p, m, STRAW, 0.35 + ((i * 3) % 4) * 0.16);
+      R.stroke(m, R.at(m, a + (i % 2 ? 24 : -14), l * 0.5), STRAW, 0.6 + (i % 3) * 0.18);
+    }
+  };
+  /** A coat sleeve on a stick of an arm: patched, frayed open at the wrist, a hand of twigs. */
+  const arm = (side: 'N' | 'F') => {
+    const [sh, el, h, fore] = side === 'N' ? [J.shN, J.elN, J.handN, P.an2 + P.lean] : [J.shF, J.elF, J.handF, P.af2 + P.lean];
+    f.shade(sh, el, 4 * k, -0.18);
+    f.next();
+    for (let i = 0; i < 4; i++) {
+      const a = fore - 34 + i * 22, m = R.at(h, a, 1.9);
+      R.limb(h, m, 0.5, 0.42, WOOD);
+      R.limb(m, R.at(m, a + 26, 1.7), 0.4, 0.2, WOOD);
+    }
+    tuft(R.beside(el, h, 0.9), fore, 6);
+    f.next();
+    R.limb(sh, el, 2.2, 1.8, COAT);
+    R.limb(el, R.beside(el, h, 0.84), 1.8, 2.5, COAT, 0.9);
+    for (const s of [-1.6, 0, 1.6]) R.stroke(R.beside(el, h, 0.8, s), R.beside(el, h, 0.98, s * 1.2), COAT, 0.4 + s * 0.1, 1.6); // frayed
+    R.groove(R.beside(el, h, 0.02, -1.8), R.beside(el, h, 0.12, 1.2), -0.2);
+    f.next();
+    const pt = R.beside(sh, el, 0.72); // an elbow patch in sacking, big stitches round it
+    R.ball(pt, 1.3, 1.1, SACK, fore);
+    for (const a of [30, 120, 210, 300]) R.stroke(R.at(pt, a, 0.9), R.at(pt, a, 1.9), STRAW, 0.7);
+  };
+  const leg = (side: 'N' | 'F') => {
+    R.leg(side, TROUS, COAT);
+    const [kn, ft] = side === 'N' ? [J.kneeN, J.footN] : [J.kneeF, J.footF];
+    tuft(R.beside(kn, ft, 0.86), 95, 5, 0.7);
+    f.next();
+    R.limb(R.beside(kn, ft, 0.8, -1.8), R.beside(kn, ft, 0.8, 1.8), 0.5, 0.5, STRAW); // tied at the ankle with twine
   };
   R.dim(-0.18, () => {
-    R.leg('F', COAT, COAT);
-    R.arm('F', COAT, SACK);
-    tuft(J.handF, P.af2 + P.lean);
+    leg('F');
+    arm('F');
   });
-  // coat tails: ragged strips that trail behind him
-  f.next();
-  for (let i = 0; i < 5; i++) R.limb(R.body(-3 + i * 1.5, -1), R.body(-5.5 + i * 2 - P.sway * (3 + i * 0.5), 10 + (i % 2) * 2.5), 1.8, 1, COAT, 0.8, () => (i % 2 ? -0.1 : 0));
+  // the coat: a torn skirt of it trailing behind, lined in old blood red
+  R.robe(COAT, 15, 7.2, 4, 6, { rag: 4, lining: LINING, x: -1.2 });
+  leg('N');
   R.torso(COAT, SACK);
-  R.groove(R.body(1.6, -10), R.body(1.2, -1), 0.14);
+  // the coat's front, open over a sacking chest with the straw coming out of it
   f.next();
-  R.limb(R.body(-3.6, -1.4), R.body(4, -1.8), 0.8, 0.8, STRAW, 0.6); // a rope belt
-  tuft(R.body(0.6, -11), -90, 6);
-  // the lantern at his hip
-  const lan = R.body(3.4 - P.sway * 1.4, 3.6);
-  R.stroke(R.body(3, -1.4), lan, WOOD, 0.5);
-  R.ball(lan, 2, 2.5, EMBER, 0, 0.4);
-  f.dot(lan[0], lan[1], EMBER, 0.5 + P.b * 0.5);
-  R.leg('N', COAT, COAT);
-  tuft(J.footN, 200, 3);
-  // the head: a sack tied at the neck, two burnt eye holes, a stitched grin
+  f.poly([K(1, -11.5), K(4.6, -11), K(4.2, -4), K(3.4, 0), K(1.6, 0)], SACK, (x, y) => 0.5 + ((x * 3 + y) % 4) * 0.06);
+  for (let i = 0; i < 4; i++) R.stroke(K(2 + (i % 2) * 0.4, -9.4 + i * 2.4), K(3.8, -9.8 + i * 2.4), DARK, 0.4);
+  tuft(K(3.4, -3), 10, 5, 0.8);
   f.next();
-  R.ball(J.head, 4.2, 4.5, SACK, P.lean + P.head);
-  R.limb(R.face(-1.6, 4), R.face(1.6, 4.2), 2, 2.4, SACK, 0.8);
-  R.groove(R.face(-3, -1), R.face(-1.6, 3.6), -0.16);
-  for (const [ex, ey] of [[1.2, -0.8], [3.4, -0.6]]) {
-    f.disc(...R.face(ex, ey), 1.1 * k, DARK, 0.1);
-    R.dot(R.face(ex + 0.2, ey), EMBER, 0.25 + P.b * 0.75);
+  f.poly([K(-0.6, -12.4), K(2.4, -11.6), K(2.2, -7), K(1.4, 0), K(-0.4, 0.6)], COAT, 0.62); // lapels
+  R.stroke(K(2.4, -11.4), K(1.6, -0.6), COAT, 0.95);
+  f.next();
+  R.limb(K(-4, -1.4), K(4.4, -1.8), 0.9, 0.9, STRAW);
+  for (let i = 0; i < 6; i++) R.groove(K(-3.6 + i * 1.5, -2.3), K(-3 + i * 1.5, -0.8), -0.25); // a rope for a belt
+  f.tube(strand(K(3.4, -1), 96 + P.sway * 26, 4, 1.6 * k, 0, 10, P.sway * 0.2), 0.55 * k, 0.4 * k, STRAW);
+  // shreds of a cape over the shoulders
+  f.next();
+  const cape: V[][] = [];
+  for (let i = 0; i <= 8; i++) {
+    const u = i / 8, root = K(-3.4 + u * 6.6, -12.6 - Math.sin(u * 3.14) * 1), len = 5.4 + (i % 2) * 3 - u * 1.5;
+    cape.push([root, R.at(root, 130 - u * 70 + P.lean + P.sway * 18, len * 0.5), R.at(R.at(root, 130 - u * 70 + P.lean + P.sway * 18, len * 0.5), 100 - u * 20 + P.sway * 40, len * 0.6)]);
   }
-  R.stroke(R.face(0.6, 2), R.face(4, 1.6 + P.mouth * 0.8), DARK, 0.2);
-  for (let i = 0; i < 4; i++) R.stroke(R.face(1 + i * 0.9, 1.3), R.face(1 + i * 0.9, 2.7 + P.mouth * 0.6), DARK, 0.3);
-  // the hat: a drooping brim and a crooked crown
+  f.cloth(cape, COAT, { folds: 5, lining: LINING });
+  // the lantern at his hip: an iron cage with the fire in it
+  const lan = K(4 - P.sway * 1.4, 4);
+  R.stroke(K(3.4, -1.4), [lan[0], lan[1] - 2.6 * k], WOOD, 0.5);
   f.next();
-  R.limb(R.face(-8, -2.6 + P.sway), R.face(8.4, -3.4), 1.3, 1.1, COAT, 0.7);
-  R.limb(R.face(-0.6, -3.6), R.face(-2.2 - P.sway, -9.6), 3.6, 1.2, COAT);
-  R.limb(R.face(-3.4, -4.2), R.face(3.2, -4.6), 1, 1, STRAW, 0.6);
-  tuft(R.face(-3.6, -1.6), 150, 4);
-  // the scythe: a long snath, a blade that curves down and back
+  R.ball(lan, 1.9, 2.4, EMBER, 0, 0.4);
+  f.disc(lan[0], lan[1] + 0.4 * k, (0.8 + P.b * 0.5) * k, EMBER, 0.6 + P.b * 0.4);
   f.next();
-  const ux = Math.cos(P.a * DEG), uy = Math.sin(P.a * DEG);
-  const al = (d: number, side = 0): V => [J.handN[0] + (ux * d - uy * side) * k, J.handN[1] + (uy * d + ux * side) * k];
-  R.limb(al(-14), al(30), 0.9, 0.8, WOOD);
-  f.poly([al(30, -1.2), al(31.5, 1), al(27, 10), al(18, 18), al(8, 21), al(17, 15), al(24, 8), al(27.5, 0)], BLADE, (x, y) => 0.4 + ((x + y * 2) % 6) * 0.07);
-  R.ball(al(29.5), 1.3, 1.3, BLADE);
-  R.arm('N', COAT, SACK);
-  tuft(J.handN, P.an2 + P.lean + 180);
+  for (const s of [-1.9, 0, 1.9]) R.stroke([lan[0] + s * k, lan[1] - 2 * k], [lan[0] + s * k * 0.9, lan[1] + 2 * k], IRON, 0.5);
+  R.limb([lan[0] - 1.8 * k, lan[1] - 2.4 * k], [lan[0] + 1.8 * k, lan[1] - 2.4 * k], 0.6, 0.6, IRON);
+  R.limb([lan[0] - 1.8 * k, lan[1] + 2.4 * k], [lan[0] + 1.8 * k, lan[1] + 2.4 * k], 0.6, 0.6, IRON);
+  // the head: a sack tied at the neck, lumpy, with a face burnt into it
+  tuft(F(-0.4, 4.6), 100, 7, 1);
+  f.next();
+  R.ball(F(-0.2, -0.2), 4.4, 4.3, SACK, P.lean + P.head);
+  R.limb(F(0.8, 1.2), F(1.6, 3.2 + P.mouth * 0.6), 3, 2.1, SACK);
+  R.groove(F(-3.4, -2), F(-1.8, 3.6), -0.18);
+  R.groove(F(-2.4, -2), F(-1, 3.6), 0.1);
+  R.stroke(F(-0.8, -3.6), F(-1.6, 3), DARK, 0.4); // the seam down his cheek
+  for (let i = 0; i < 4; i++) R.stroke(F(-2 , -2.4 + i * 1.5), F(-0.4, -2 + i * 1.5), STRAW, 0.5);
+  f.next();
+  // eyes: slashes burnt through, slanted, with embers behind; a mouth of ragged teeth
+  f.poly([F(0.2, -1.6), F(2.1, -0.6), F(1.8, 0.6), F(0.6, 0.2)], DARK, 0.15);
+  f.poly([F(2.9, -0.5), F(4.2, -1.3), F(4, 0.2), F(3, 0.5)], DARK, 0.15);
+  f.disc(...F(1.3, -0.3), 0.55 * k, EMBER, 0.2 + P.b * 0.75);
+  R.dot(F(3.5, -0.3), EMBER, 0.15 + P.b * 0.8);
+  const m = 0.6 + Math.max(0, P.mouth) * 1.5;
+  f.poly([F(0, 1.2), F(1.4, 1.9), F(2.8, 1.7), F(4.2, 1), F(3.6, 1.8 + m), F(1.6, 2.2 + m)], DARK, 0.1);
+  if (P.mouth > 0.4) R.stroke(F(1.4, 2.4 + m * 0.4), F(3.4, 2 + m * 0.4), EMBER, 0.3 + P.b * 0.3);
+  for (let i = 0; i < 4; i++) R.stroke(F(0.8 + i * 0.9, 1.4), F(0.9 + i * 0.9, 2.2 + m * 0.5), SACK, 0.85);
+  // the hat: a wide brim that droops, a tall crooked crown with a fold in it
+  tuft(F(-2.8, -2.4), 160, 5, 1.1);
+  f.next();
+  const brim = P.sway * 1.2;
+  f.tube([F(-8.6, -0.4 + brim), F(-5.4, -2.3), F(0, -3.2), F(5.4, -3), F(8.8, -1 - brim * 0.5)], 0.9 * k, 0.7 * k, COAT);
+  f.tube([F(-6.4, -2.2), F(0, -3.6), F(6, -3)], 1.3 * k, 1.1 * k, COAT);
+  f.next();
+  const bendy = strand(F(-0.2, -3.6), -96 + P.lean + P.head, 6, 1.8 * k, -58 - P.sway * 22, 0);
+  f.tube(bendy, 3.7 * k, 0.5 * k, COAT);
+  R.groove(R.at(bendy[2], 20, 2.8), R.at(bendy[2], 170, 2.8), -0.24);
+  R.groove(R.at(bendy[3], 0, 2.2), R.at(bendy[3], 150, 2.2), 0.14);
+  f.next();
+  R.limb(F(-3.8, -4.4), F(3.6, -4.8), 0.75, 0.75, RUST); // a band, and a crow's feather in it
+  f.tube([F(-2.4, -4.6), F(-4.4 - P.sway, -7), F(-5.4 - P.sway * 2, -10)], 0.9 * k, 0.2 * k, DARK);
+  // the scythe: a long bent snath with two grips, a blade that curves down and back
+  f.next();
+  const ux = Math.cos(P.a * DEG), uy = Math.sin(P.a * DEG), o = J.handN;
+  const al = (d: number, side = 0): V => [o[0] + (ux * d - uy * side) * k, o[1] + (uy * d + ux * side) * k];
+  f.tube([al(-15, 0.6), al(-8, -0.3), al(4, 0), al(16, 0.6), al(31, -0.6)], 0.85 * k, 0.8 * k, WOOD);
+  for (const d of [-6, 8]) R.limb(al(d), al(d + 1, -2.4), 0.6, 0.55, WOOD);
+  for (let i = 0; i < 3; i++) R.stroke(al(26 + i * 1.6, -1), al(26.6 + i * 1.6, 1), RUST, 0.7);
+  f.next();
+  // the blade's back is black iron, its belly ground bright
+  const spine: V[] = [al(31.6, -1), al(32.4, 3.4), al(30.6, 9), al(26.6, 14.6), al(20.4, 19), al(12, 21.6), al(5, 21.4)];
+  const edge: V[] = [al(5, 21.4), al(12, 19.6), al(18.8, 16.2), al(24, 11.6), al(27.4, 6.4), al(28.6, 1)];
+  f.poly([...spine, ...edge], BLADE, (x, y) => { // how far across the blade from the spine, by distance from a circle round its middle
+    const px = ((x - o[0]) * ux + (y - o[1]) * uy) / k - 10, py = ((x - o[0]) * -uy + (y - o[1]) * ux) / k + 1;
+    return 0.98 - (Math.hypot(px, py) - 17) * 0.14;
+  });
+  for (let i = 0; i + 1 < edge.length; i++) R.stroke(edge[i], edge[i + 1], BLADE, 1);
+  for (let i = 0; i + 1 < spine.length; i++) R.stroke(spine[i], spine[i + 1], BLADE, 0.16);
+  for (const d of [0.3, 0.55]) R.groove(al(30 - d * 8, 6 + d * 12), al(28 - d * 8, 4 + d * 12), -0.24); // nicks
+  R.ball(al(30.4, 0), 1.6, 1.5, IRON);
+  arm('N');
   return { f, head: J.head };
 }
 

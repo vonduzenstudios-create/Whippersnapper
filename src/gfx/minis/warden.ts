@@ -4,14 +4,14 @@
 // Channels: `a` = the saw's angle, `b` = how far the censer swings on its chain (degrees),
 // `c` = 1 when a vial is in his throwing hand.
 import { SheetBuilder } from '../pixel';
-import { FormCanvas, ramp } from '../form';
+import { FormCanvas, ramp, made } from '../form';
 import { Rig, Build, Cell, Pose, STAND, V, DEG, keyed, bake, wave, pose } from '../puppet';
 import { IRON, STEEL, WOOD, LEATHER, GOLD, BONE, INK, RIM, toward } from './common';
 
 export const WARDEN_CELL: Cell = { w: 150, h: 104, ax: 66, ay: 98 };
 const BUILD: Build = { k: 1.3, torso: 12, hipR: 4, chestR: 5.4, neck: 1.8, headR: 3.4, arm: [8, 7.6, 2.2, 1.8], leg: [9.4, 9.2, 2.6, 2], foot: 4, shoulder: 1.6, hipW: 1.1 };
 
-const COAT = ramp('#06070a', '#111418', '#1c2228', '#2a3238', '#3e484c', '#56605c');
+const COAT = made('cloth', '#06070a', '#111418', '#1c2228', '#2a3238', '#3e484c', '#56605c');
 const MASK = ramp('#1a1208', '#3a2814', '#5e4224', '#86603a', '#ac8456', '#d0ae80');
 const GLASS = ramp('#0a2a10', '#1a6a20', '#50c040', '#b0ff80', '#f0ffd0');
 const SMOKE = ramp('#1a2410', '#34481e', '#587030', '#88a050');

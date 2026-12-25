@@ -4,7 +4,7 @@
 // Channels: `a` = the lash's angle, `b` = how far it is paid out (0..1), `c` = the fan open (0..1).
 // `dissolve` frames are her bursting into bats: pixels drop away by a fixed noise.
 import { SheetBuilder, PixelCanvas } from '../pixel';
-import { FormCanvas, ramp } from '../form';
+import { FormCanvas, ramp, made } from '../form';
 import { Rig, Build, Cell, Pose, STAND, V, keyed, bake, wave, pose } from '../puppet';
 import { GOLD, INK, RIM, toward } from './common';
 
@@ -12,8 +12,8 @@ export const DUCHESS_CELL: Cell = { w: 196, h: 108, ax: 70, ay: 102 };
 const BUILD: Build = { k: 1.3, torso: 12.5, hipR: 3.8, chestR: 4.8, neck: 2.4, headR: 3.2, arm: [7.6, 7.2, 1.7, 1.3], leg: [9.6, 9.4, 2.2, 1.6], foot: 3.6, shoulder: 1.4, hipW: 1 };
 
 const SKIN = ramp('#3a3040', '#6a5c6c', '#a092a0', '#cec2c8', '#ece4e4', '#fffafa');
-const GOWN = ramp('#08040a', '#160a14', '#24101e', '#36182a', '#4c2236');
-const WINE = ramp('#1a0208', '#3c0612', '#640c1c', '#8e1828', '#b82e38');
+const GOWN = made('cloth', '#08040a', '#160a14', '#24101e', '#36182a', '#4c2236');
+const WINE = made('cloth', '#1a0208', '#3c0612', '#640c1c', '#8e1828', '#b82e38');
 const HAIR = ramp('#060408', '#120c14', '#201824', '#302636');
 const BLOOD = ramp('#2a0004', '#5c0410', '#9a0a18', '#d02030', '#ff6060');
 const EYE = ramp('#600008', '#e01020', '#ff9090');

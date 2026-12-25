@@ -3,15 +3,16 @@
 // A puppet (see puppet.ts): channel `a` is the halberd's angle, `b` the key's turn (degrees),
 // `c` the chest dial's hands.
 import { SheetBuilder, PixelCanvas, hex } from './pixel';
-import { FormCanvas, ramp } from './form';
+import { FormCanvas, made, ramp, strand } from './form';
 import { Rig, Build, Cell, Pose, STAND, V, DEG, keyed, bake, wave, pose, bust } from './puppet';
 
 export const CASTELLAN_CELL: Cell = { w: 184, h: 140, ax: 84, ay: 128 };
 const BUILD: Build = { k: 1.5, torso: 12, hipR: 4.6, chestR: 6.2, neck: 2, headR: 4.4, arm: [8.5, 8, 2.6, 2], leg: [9.5, 9.5, 3.2, 2.4], foot: 4.2, shoulder: 1.6, hipW: 1.2 };
 
-const STEEL = ramp('#0a0c18', '#141a30', '#222a4a', '#364268', '#52608a', '#8a9ac0');
-const BRASS = ramp('#241206', '#4c2a0c', '#7c4e16', '#aa7a28', '#d4a848', '#f6dc90');
-const WOOD = ramp('#1c0e08', '#3c2010', '#5e3a1c', '#84582c');
+const STEEL = made('metal', '#080a18', '#121a34', '#1e2c52', '#304876', '#4c6c9c', '#7c9cc4', '#c4dcf0');
+const MAIL = made('metal', '#06080e', '#12161f', '#232a36', '#3c4654', '#5e6a78');
+const BRASS = made('metal', '#241206', '#4c2a0c', '#7c4e16', '#aa7a28', '#d4a848', '#f6dc90');
+const WOOD = made('wood', '#1c0e08', '#3c2010', '#5e3a1c', '#84582c');
 const DIAL = ramp('#4a4438', '#8c8468', '#c8c0a0', '#f2ecd4');
 const RED = ramp('#2c0810', '#5c1018', '#962028', '#c84838');
 const GLOW = ramp('#a04808', '#ffa020', '#fff0a0');
@@ -24,61 +25,101 @@ const BASE: Pose = pose(STAND, { an1: 58, an2: 4, af1: 40, af2: -20, a: -82 });
 export function castellan(P: Pose, cell: Cell = CASTELLAN_CELL, k = BUILD.k): { f: FormCanvas; head: V } {
   const f = new FormCanvas(cell.w, cell.h);
   const R = new Rig(f, P, { ...BUILD, k }, cell), J = R.J;
-  // far limbs
-  R.dim(-0.18, () => {
-    R.leg('F', STEEL, BRASS, BRASS);
-    R.arm('F', STEEL, BRASS, BRASS);
+  const K = (x: number, y: number): V => R.body(x, y);
+  /** A sheet of his armor: points in the body's frame. */
+  const plate = (pts: V[], mat = STEEL, edge = BRASS, bulge = 0.9) => f.plate(pts.map(([x, y]) => K(x, y)), mat, bulge, edge);
+  R.dim(-0.2, () => {
+    R.plateLeg('F', STEEL, BRASS, MAIL);
+    R.plateArm('F', STEEL, BRASS, MAIL);
+    R.pauldron(J.shF, 3.4, STEEL, BRASS);
   });
-  // the winding key in his back: a stem and two brass loops that narrow as it turns edge-on
+  // the winding key in his back: a stem and two pierced brass loops that narrow as it turns edge-on
   f.next();
-  const stem = R.body(-5, -8), tip = R.body(-9.5, -8.4), wide = Math.abs(Math.cos(P.b * DEG)) * 3.6 + 0.5;
-  R.limb(stem, tip, 1, 0.8, BRASS);
+  const stem = K(-5, -8), tip = K(-9.8, -8.4), wide = Math.abs(Math.cos(P.b * DEG)) * 3.8 + 0.7;
+  R.limb(stem, tip, 1.3, 0.9, BRASS);
+  R.ball(K(-6.2, -8.1), 1.1, 2.2, BRASS, P.lean);
   for (const s of [-1, 1]) {
-    const c = R.body(-10, -8.4 + s * 3.4);
-    R.ball(c, wide, 3.2, BRASS, P.lean + 90);
-    if (wide > 1.6) R.ball(c, wide * 0.45, 1.5, INK, P.lean + 90);
+    const c = K(-10.4, -8.4 + s * 3.7);
+    f.next();
+    R.ball(c, wide, 3.5, BRASS, P.lean + 90);
+    f.next();
+    if (wide > 1.4) R.ball(c, wide * 0.5, 1.9, INK, P.lean + 90, 0.3);
   }
-  // cuirass, a red sash, the chest dial
-  R.torso(STEEL);
-  R.groove(R.body(-3.6, -3), R.body(4.2, -3.4), -0.2);
-  R.groove(R.body(-4, -9.5), R.body(4.8, -10), 0.16);
+  R.ball(tip, 1.2, 1.5, BRASS, P.lean);
+  // mail skirt, then the waist in lames, then the breastplate with a keel down the front
+  R.robe(MAIL, 6.4, 5.8, 4.4, 5, { rag: 1 });
+  R.torso(MAIL, MAIL);
+  for (let i = 0; i < 3; i++) plate([[-4.6 - i * 0.1, -4.6 + i * 1.7], [4.6 + i * 0.3, -4.9 + i * 1.7], [5 + i * 0.3, -2.9 + i * 1.7], [-4.9 - i * 0.1, -2.6 + i * 1.7]]);
+  const swell = P.breath * 0.4;
+  plate([[-5.8, -12.6], [-2, -14], [3.2, -13.8], [6.6 + swell, -11], [7.4 + swell, -7.6], [5.4, -4.2], [-4.6, -4], [-6.4, -8]], STEEL, BRASS, 1.05);
+  R.groove(K(-3.8, -11.8), K(-3.4, -5), -0.14);
+  R.groove(K(5.8, -11), K(5, -4.8), 0.16);
+  // the sash, knotted at the hip
   f.next();
-  R.limb(R.body(-4.4, -1.6), R.body(4.6, -2), 1.3, 1.3, RED);
-  R.limb(R.body(-3.4, -1), R.body(-5 - P.sway * 2.4, 6), 1.2, 0.5, RED);
+  R.limb(K(-4.8, -0.9), K(5.4, -1.4), 1.2, 1.3, RED);
+  f.cloth([strand(K(-3.8, -0.6), 100 + P.sway * 40, 4, 2.6 * k, 10, 8, P.c / 360), strand(K(-1.4, -0.6), 92 + P.sway * 36, 4, 3 * k, 10, 8, P.c / 360)], RED, { folds: 1, trim: BRASS, trimAt: 0.88 });
+  R.ball(K(-2.6, -0.9), 1.6, 1.4, RED);
+  // the dial: a brass bezel, an ivory face, twelve marks, two hands
   f.next();
-  const dial = R.body(1.6, -7.4);
-  R.ball(dial, 3.5, 3.5, BRASS);
-  f.disc(dial[0], dial[1], 2.5 * k, DIAL, 0.82);
-  for (const [ang, len] of [[P.c, 2.2], [P.c * 12, 1.5]]) R.stroke(dial, R.at(dial, ang - 90, len), INK, 0.2);
-  // tassets over the hips, then the near leg
+  const dial = K(1.8, -8.6), rim = 3.9;
+  R.ball(dial, rim, rim, BRASS);
+  f.disc(dial[0], dial[1], (rim - 0.9) * k, DIAL, 0.85);
   f.next();
-  for (let i = 0; i < 3; i++) R.limb(R.body(-3 + i * 3, 0), R.body(-3.6 + i * 3.4 - P.sway, 5.2), 2, 1.5, i % 2 ? BRASS : STEEL, 0.8);
-  R.leg('N', STEEL, BRASS, BRASS);
-  // helm: a barrel of steel, a brass comb, a slit of furnace light
+  f.disc(dial[0], dial[1], (rim - 1.3) * k, DIAL, 0.62);
+  for (let i = 0; i < 12; i += k > 2 ? 1 : 3) R.dot(R.at(dial, i * 30, rim - 1.35), INK, 0.3);
+  for (const [ang, len] of [[P.c, 2.2], [P.c * 12, 1.6]]) R.stroke(dial, R.at(dial, ang - 90, len), INK, 0.1);
+  R.dot(dial, RED, 0.9);
+  // tassets: two hinged plates over the near thigh
+  R.plateLeg('N', STEEL, BRASS, MAIL);
+  const sw = P.sway;
+  plate([[-4.8, 0.2], [-0.4, 0], [-0.4 - sw, 6], [-3 - sw, 7.4], [-5.6 - sw, 5.6]]);
+  plate([[0.2, 0], [5.2, -0.4], [6 - sw, 5], [3.4 - sw, 6.8], [0.4 - sw, 5.8]]);
+  // the gorget and the helm: a sallet with a long tail, a beaked visor, furnace light in the slit
   f.next();
-  R.ball(J.head, 4.5, 4.9, STEEL, P.lean + P.head);
-  R.limb(R.face(-3.4, -4.2), R.face(3, -5), 1.1, 0.8, BRASS);
-  for (let i = 0; i < 4; i++) R.stroke(R.face(-2.6 + i * 1.6, -5), R.face(-3.6 + i * 1.6 - P.sway, -8.2 - (i % 2)), RED, 0.5 + i * 0.1, 2);
-  R.limb(R.face(0.4, -0.6), R.face(4.6, -0.4), 1, 1, INK);
-  R.dot(R.face(3.2, -0.6), GLOW, 0.6 + P.mouth * 0.4);
-  R.dot(R.face(4.2, -0.5), GLOW, 0.95);
-  R.limb(R.face(2, 2.2), R.face(4.2, 4.4), 1.6, 0.9, STEEL); // the beak of the visor
-  R.groove(R.face(-2, 1.4), R.face(3.6, 1.8), -0.2);
-  // the halberd: shaft, axe blade, spike and back-hook
+  R.limb(K(-2.2, -13.4), K(3, -13.8), 1.9, 1.9, STEEL);
+  R.stroke(K(-3.6, -13), K(4.6, -13.6), BRASS, 0.85);
+  f.next();
+  const plume = R.face(-1.4, -5);
+  for (let i = 4; i >= 0; i--) f.tube(strand([plume[0] + i * 0.7 * k, plume[1] + i * 0.1 * k], -128 + i * 12, 6, 1.5 * k, -95 - i * 6 - P.sway * 30, 9, P.b / 360 + i * 0.1), 1.2 * k, 0.4 * k, RED);
+  f.next();
+  R.ball(R.face(-0.4, -0.8), 4.5, 4.7, STEEL, P.lean + P.head);
+  R.limb(R.face(-2.4, 1.6), R.face(-5.8, 3), 2.4, 0.5, STEEL); // the tail, over his nape
+  R.stroke(R.face(-6, 3.4), R.face(-1.4, 4), BRASS, 0.7);
+  f.next();
+  R.limb(R.face(-4, -3), R.face(1.6, -5.2), 0.6, 0.9, BRASS); // the comb
+  R.limb(R.face(1.6, -5.2), R.face(3.4, -3.6), 0.9, 0.5, BRASS);
+  R.groove(R.face(-2.6, -3.6), R.face(-1.4, 2.4), 0.12);
+  f.plate([R.face(-0.6, -2), R.face(3.6, -2.4), R.face(4.4, -0.8), R.face(-0.4, 0.2)], STEEL, 1, BRASS);
+  f.next();
+  R.limb(R.face(0.4, 0.4), R.face(4.8, 0.1), 0.75, 0.75, INK); // the slit
+  for (const [x, l] of [[1.6, 0.4], [2.6, 0.7], [3.6, 0.95], [4.4, 0.7]]) R.dot(R.face(x, 0.25), GLOW, l + P.mouth * 0.3);
+  const drop = Math.max(0, P.mouth) * 0.8;
+  f.plate([R.face(-0.4, 1), R.face(4.8, 0.8 + drop), R.face(6.4, 2.6 + drop), R.face(3, 5 + drop), R.face(-0.6, 4)], STEEL, 1.1, BRASS);
+  for (let i = 0; i < 3; i++) R.stroke(R.face(2 + i * 1.1, 2.2 + drop), R.face(1.9 + i * 1.1, 3.6 + drop - i * 0.2), drop > 0.3 ? GLOW : INK, drop > 0.3 ? 0.4 : 0.1);
+  R.ball(R.face(-0.4, 0.8), 0.9, 0.9, BRASS); // the visor's hinge
+  // the halberd: shaft bound in brass, axe blade, spike and back-hook
   f.next();
   const ux = Math.cos(P.a * DEG), uy = Math.sin(P.a * DEG);
   const along = (d: number, side = 0): V => [J.handN[0] + (ux * d - uy * side) * k, J.handN[1] + (uy * d + ux * side) * k];
-  R.limb(along(-18), along(31), 0.9, 0.9, WOOD);
-  R.limb(along(31), along(40), 1, 0.2, STEEL);
-  f.poly([along(26, 1), along(29, 9.5), along(36, 8), along(37, 1)], STEEL, (x, y) => 0.45 + ((x * 0.7 + y) % 5) * 0.07);
-  f.poly([along(28, -1), along(30, -5.5), along(33, -1)], STEEL, 0.4);
-  R.ball(along(27.5), 1.6, 1.6, BRASS);
-  R.ball(along(-18), 1.3, 1.3, BRASS);
-  // near arm over the shaft, and a brass pauldron
-  R.arm('N', STEEL, BRASS, BRASS);
+  R.limb(along(-18), along(28), 0.85, 0.85, WOOD);
+  for (const d of [-14, 6, 14]) R.limb(along(d, -0.8), along(d, 0.8), 0.5, 0.5, BRASS);
+  R.limb(along(-17), along(-20), 1.2, 0.3, BRASS);
+  // the blade: dark at the socket, a bevel, and a bright honed crescent
+  const o = J.handN, out = (x: number, y: number) => ((x - o[0]) * -uy + (y - o[1]) * ux) / k;
   f.next();
-  R.ball(J.shN, 3.7, 3.3, BRASS, P.lean);
-  R.groove(R.at(J.shN, 200, 3), R.at(J.shN, -20, 3), -0.18);
+  f.poly([along(26.6, 1), along(25, 5), along(24.4, 10.4), along(28, 9.8), along(32, 10.4), along(36.6, 12), along(35.4, 6), along(33.6, 1)], STEEL, (x, y) => 0.24 + Math.max(0, out(x, y)) * 0.035);
+  R.stroke(along(24.4, 10.6), along(28, 10.2), STEEL, 1);
+  R.stroke(along(28, 10.2), along(32, 10.8), STEEL, 1);
+  R.stroke(along(32, 10.8), along(36.6, 12.2), STEEL, 1);
+  R.groove(along(26.4, 7.4), along(34.6, 7.8), 0.16);
+  f.disc(...along(30.2, 4.2), 1.1 * k, INK, 0.2); // pierced
+  f.poly([along(28, -1), along(27.4, -4.4), along(24.6, -7.6), along(30.4, -5.6), along(32.4, -1)], STEEL, (x, y) => 0.3 - out(x, y) * 0.05);
+  f.next();
+  f.poly([along(32, -1.3), along(44, 0), along(32, 1.3)], STEEL, (x, y) => (out(x, y) < 0 ? 0.92 : 0.4));
+  R.limb(along(25, 0), along(33.4, 0), 1.3, 1.3, BRASS);
+  // near arm over the shaft, under three lames of pauldron
+  R.plateArm('N', STEEL, BRASS, MAIL);
+  R.pauldron(R.at(J.shN, -90 + P.lean, 0.8), 4.5, STEEL, BRASS);
   return { f, head: J.head };
 }
 

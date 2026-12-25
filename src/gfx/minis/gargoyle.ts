@@ -6,17 +6,17 @@
 // `stone` (0 living .. 1 granite). Every animation is baked three times, once per crack level:
 // `idle`, `idle_1`, `idle_2`...
 import { SheetBuilder } from '../pixel';
-import { FormCanvas, ramp, Ramp } from '../form';
+import { FormCanvas, ramp, made, Ramp } from '../form';
 import { Rig, Build, Cell, Pose, STAND, V, keyed, bake, wave, pose } from '../puppet';
 import { BONE, INK, RIM, rng, toward } from './common';
 
 export const GARGOYLE_CELL: Cell = { w: 184, h: 132, ax: 84, ay: 126 };
 const BUILD: Build = { k: 1.55, torso: 11, hipR: 4.4, chestR: 7.4, neck: 1.6, headR: 3.8, arm: [7.4, 7, 3, 2.4], leg: [7, 7, 3.6, 2.4], foot: 4.6, shoulder: 2, hipW: 1.4 };
 
-const HIDE = ramp('#0c1016', '#1a2230', '#2c3a4c', '#465a6c', '#64808e', '#90aab0');
+const HIDE = made('hide', '#0c1016', '#1a2230', '#2c3a4c', '#465a6c', '#64808e', '#90aab0');
 const BELLY = ramp('#1a1a20', '#363844', '#565a64', '#7a7e84');
 const WINGM = ramp('#0a0c12', '#161c26', '#242e3c', '#34424e');
-const STONE = ramp('#2a2620', '#4c463c', '#726a5c', '#9a9280', '#c2baa4', '#e2dccc');
+const STONE = made('stone', '#2a2620', '#4c463c', '#726a5c', '#9a9280', '#c2baa4', '#e2dccc');
 const EYE = ramp('#7a3008', '#e08018', '#ffe070');
 const EMBER = ramp('#5a1004', '#c04010', '#ff9030', '#ffe0a0');
 const MOSS = ramp('#10180a', '#24341a', '#3c5228');

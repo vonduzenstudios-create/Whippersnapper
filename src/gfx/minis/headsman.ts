@@ -3,18 +3,18 @@
 // Channels: `a` = the axe's angle (degrees on screen, 0 = forward), `b` = how far the cage
 // swings off plumb, `c` = 1 once the cage has left his hand (the AI draws it in flight).
 import { SheetBuilder } from '../pixel';
-import { FormCanvas, ramp } from '../form';
+import { FormCanvas, ramp, made } from '../form';
 import { Rig, Build, Cell, Pose, STAND, V, DEG, keyed, bake, wave, pose } from '../puppet';
 import { IRON, STEEL, WOOD, LEATHER, BLOOD, INK, RIM, rng } from './common';
 
 export const HEADSMAN_CELL: Cell = { w: 150, h: 112, ax: 66, ay: 106 };
 const BUILD: Build = { k: 1.3, torso: 13, hipR: 5.6, chestR: 8.2, neck: 1.6, headR: 4.6, arm: [8.6, 8.2, 3.3, 2.7], leg: [9, 9, 3.7, 2.9], foot: 4.6, shoulder: 2.2, hipW: 1.4 };
 
-const HOOD = ramp('#07050a', '#141019', '#241e2c', '#383040', '#4e4458');
+const HOOD = made('cloth', '#07050a', '#141019', '#241e2c', '#383040', '#4e4458');
 const SKIN = ramp('#2a1410', '#5a2e22', '#8a5038', '#b4745a', '#d49a7a', '#ecc0a0');
-const APRON = ramp('#0e0604', '#22120a', '#3a2212', '#56361e', '#74502c');
+const APRON = made('cloth', '#0e0604', '#22120a', '#3a2212', '#56361e', '#74502c');
 const EMBER = ramp('#601008', '#c03010', '#ff8040', '#ffd0a0');
-const CLOTH = ramp('#08070c', '#16141e', '#26232f', '#3a3644', '#524c5c');
+const CLOTH = made('cloth', '#08070c', '#16141e', '#26232f', '#3a3644', '#524c5c');
 
 const BASE: Pose = pose(STAND, { an1: 64, an2: 4, af1: 84, af2: 34, a: -78, b: 0, c: 0, ln1: 104, lf1: 76 });
 

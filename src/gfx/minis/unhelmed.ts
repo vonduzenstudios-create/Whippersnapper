@@ -4,15 +4,15 @@
 // Channels: `a` = the sword's angle, `b` = the neck fire's flicker (0..1, loops),
 // `c` = 1 while the head is away from his hand (thrown, rolling: the AI draws it).
 import { SheetBuilder } from '../pixel';
-import { FormCanvas, ramp } from '../form';
+import { FormCanvas, ramp, made } from '../form';
 import { Rig, Build, Cell, Pose, STAND, V, DEG, keyed, bake, wave, pose } from '../puppet';
 import { IRON, STEEL, GOLD, LEATHER, INK, RIM, toward } from './common';
 
 export const UNHELMED_CELL: Cell = { w: 168, h: 112, ax: 72, ay: 106 };
 const BUILD: Build = { k: 1.35, torso: 12.5, hipR: 4.6, chestR: 6.6, neck: 1.4, headR: 3.4, arm: [8.4, 8, 2.8, 2.2], leg: [9.6, 9.4, 3.2, 2.4], foot: 4.4, shoulder: 1.8, hipW: 1.3 };
 
-const PLATE = ramp('#07080c', '#12141c', '#20232e', '#343846', '#525868', '#8088a0');
-const CAPE = ramp('#120406', '#28080c', '#420e14', '#5e1a1e', '#7a2a28');
+const PLATE = made('metal', '#07080c', '#12141c', '#20232e', '#343846', '#525868', '#8088a0');
+const CAPE = made('cloth', '#120406', '#28080c', '#420e14', '#5e1a1e', '#7a2a28');
 const FIRE = ramp('#0c2a6a', '#1e5ad0', '#5aa8ff', '#bfe8ff', '#ffffff');
 const FACE = ramp('#2a2a34', '#5a5a66', '#8a8894', '#b4b0b4', '#d6d0cc');
 const HAIR = ramp('#141016', '#2a2428', '#463c3c', '#625650');

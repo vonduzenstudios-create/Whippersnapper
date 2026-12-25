@@ -4,16 +4,16 @@
 // for a haft and an iron reliquary for a head.
 // Channels: `a` = the maul's angle, `b` = the heart's glow (0..1).
 import { SheetBuilder } from '../pixel';
-import { FormCanvas, ramp } from '../form';
+import { FormCanvas, ramp, made } from '../form';
 import { Rig, Build, Cell, Pose, STAND, V, DEG, keyed, bake, wave, pose } from '../puppet';
 import { IRON, GOLD, INK, RIM, toward } from './common';
 
 export const BULL_CELL: Cell = { w: 250, h: 170, ax: 112, ay: 164 };
 const BUILD: Build = { k: 2.05, torso: 12, hipR: 4.6, chestR: 8.4, neck: 2, headR: 4, arm: [8, 7.6, 3.8, 3], leg: [7.4, 7.4, 4, 2.4], foot: 5, shoulder: 2.6, hipW: 1.5 };
 
-const BONE = ramp('#241a18', '#4e4038', '#7c6c58', '#a8987a', '#cfc2a2', '#efe6cc');
-const OLD = ramp('#1e1612', '#3e3026', '#62503c', '#8a7454', '#ae9870'); // yellowed, deeper bone
-const HORN = ramp('#0a0808', '#1e1a18', '#38302a', '#584a3c', '#7a6850');
+const BONE = made('bone', '#241a18', '#4e4038', '#7c6c58', '#a8987a', '#cfc2a2', '#efe6cc');
+const OLD = made('bone', '#1e1612', '#3e3026', '#62503c', '#8a7454', '#ae9870'); // yellowed, deeper bone
+const HORN = made('bone', '#0a0808', '#1e1a18', '#38302a', '#584a3c', '#7a6850');
 const PIT = ramp('#060304', '#160806', '#2a0e08');
 const COAL = ramp('#4a0c04', '#a02808', '#ff6a10', '#ffc040', '#fff0b0');
 

@@ -5,17 +5,17 @@
 // animations made of key poses. Its file exports `build<Name>Sheet()` (the body, faces right)
 // and `build<Name>Props()` (cages, vials, flames... small things the AI throws around).
 import { hex } from '../pixel';
-import { ramp } from '../form';
+import { ramp, made } from '../form';
 import { V, DEG } from '../puppet';
 
-export const IRON = ramp('#0c0c12', '#1e1e28', '#363644', '#585868', '#8a8a9c', '#c4c4d2');
-export const STEEL = ramp('#0e1218', '#242a34', '#424a58', '#6a7484', '#a2acbc', '#e2eaf4');
-export const WOOD = ramp('#1a0e06', '#36200e', '#583818', '#7c5426', '#a07438');
-export const BONE = ramp('#2a1c22', '#5a4a48', '#8a7a62', '#b8aa88', '#dcd0b4', '#f6eed8');
-export const LEATHER = ramp('#140a06', '#2c1810', '#4a2c18', '#6e4626', '#946238');
+export const IRON = made('metal', '#0c0c12', '#1e1e28', '#363644', '#585868', '#8a8a9c', '#c4c4d2');
+export const STEEL = made('metal', '#0e1218', '#242a34', '#424a58', '#6a7484', '#a2acbc', '#e2eaf4');
+export const WOOD = made('wood', '#1a0e06', '#36200e', '#583818', '#7c5426', '#a07438');
+export const BONE = made('bone', '#2a1c22', '#5a4a48', '#8a7a62', '#b8aa88', '#dcd0b4', '#f6eed8');
+export const LEATHER = made('hide', '#140a06', '#2c1810', '#4a2c18', '#6e4626', '#946238');
 export const BLOOD = ramp('#1c0204', '#3e060a', '#6a0e12', '#9a1c1c', '#c83a2c');
 export const INK = ramp('#06040a', '#14101c');
-export const GOLD = ramp('#2a1608', '#5c3410', '#96621c', '#c89638', '#f0cc68', '#fff2b8');
+export const GOLD = made('metal', '#2a1608', '#5c3410', '#96621c', '#c89638', '#f0cc68', '#fff2b8');
 /** The cool rim light most of them share. */
 export const RIM = hex('#8ea4d8');
 

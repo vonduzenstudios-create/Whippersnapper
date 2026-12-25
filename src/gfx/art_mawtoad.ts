@@ -3,12 +3,12 @@
 // upright Rig): body, jaws, throat, an eye, a forearm, a folded hind leg. Bloated, it is a
 // ball, drawn again for each heading so its light never turns with it.
 import { SheetBuilder, PixelCanvas, hex } from './pixel';
-import { FormCanvas, ramp } from './form';
+import { FormCanvas, ramp, made } from './form';
 import { Cell, Pose, V, DEG, keyed, bake, wave, pose, bust } from './puppet';
 
 export const MAWTOAD_CELL: Cell = { w: 184, h: 132, ax: 88, ay: 120 };
 
-const BACK = ramp('#0c1208', '#1c2a10', '#30441a', '#4a6226', '#6a8438', '#94a85a');
+const BACK = made('hide', '#0c1208', '#1c2a10', '#30441a', '#4a6226', '#6a8438', '#94a85a');
 const BELLY = ramp('#3a3420', '#6a6238', '#9a9258', '#c4bc80', '#e6e0ac', '#f8f4d4');
 const MAW = ramp('#1a040a', '#4a0c18', '#8a1a28', '#c0404a');
 const EYE = ramp('#7a5a08', '#d0a418', '#f8e060');
@@ -154,7 +154,7 @@ export function mawtoadPortrait(angry: boolean): PixelCanvas {
 export function buildBogProps(): SheetBuilder {
   const b = new SheetBuilder(48, 80, 24, 80);
   const REED = ramp('#141c0c', '#2c3c14', '#4a5c20', '#6c8030'), POD = ramp('#3a1c40', '#6c3478', '#a05cb0', '#d498dc', '#f4d0f4');
-  const THORN = ramp('#140c08', '#30201a', '#503830', '#74584a');
+  const THORN = made('wood', '#140c08', '#30201a', '#503830', '#74584a');
   const reed = (f: FormCanvas, bend: number) => {
     f.limb(24, 80, 24 + bend, 30, 1.6, 1.2, REED);
     f.limb(24 + bend, 30, 30 + bend * 2, 14, 1.2, 0.9, REED);

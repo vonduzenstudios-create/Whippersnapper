@@ -4,20 +4,20 @@
 // half shut. Two copper electrodes stand out of its back and spit sparks.
 // Channels: `b` = the sparks' flicker (0..1), `c` = 1 while it holds a block of masonry overhead.
 import { SheetBuilder } from '../pixel';
-import { FormCanvas, ramp } from '../form';
+import { FormCanvas, ramp, made } from '../form';
 import { Rig, Build, Cell, Pose, STAND, V, keyed, bake, wave, pose } from '../puppet';
 import { IRON, LEATHER, INK, RIM, rng, toward, angle } from './common';
 
 export const BRUTE_CELL: Cell = { w: 196, h: 156, ax: 90, ay: 150 };
 const BUILD: Build = { k: 2, torso: 15, hipR: 5.4, chestR: 10, neck: 1.6, headR: 3, arm: [9.4, 9, 4.2, 3.6], leg: [7.2, 7, 4, 3.2], foot: 4.6, shoulder: 2.6, hipW: 1.8 };
 
-const GREY = ramp('#141a14', '#26322a', '#3e4e40', '#5a6c58', '#7c8c74', '#a4b098');
+const GREY = made('hide', '#141a14', '#26322a', '#3e4e40', '#5a6c58', '#7c8c74', '#a4b098');
 const PINK = ramp('#2a1416', '#583034', '#8a5a58', '#b88478', '#dcac9a', '#f4d0bc');
-const CLOTH = ramp('#0e0a08', '#201812', '#36281c', '#4e3a28', '#6a5036');
-const COPPER = ramp('#2a0e04', '#5a2a10', '#8e4a1c', '#c07a34', '#eab060');
+const CLOTH = made('cloth', '#0e0a08', '#201812', '#36281c', '#4e3a28', '#6a5036');
+const COPPER = made('metal', '#2a0e04', '#5a2a10', '#8e4a1c', '#c07a34', '#eab060');
 const SPARK = ramp('#2050c0', '#60a0ff', '#c0e8ff', '#ffffff');
 const EYE = ramp('#5a4a10', '#c8b030', '#fff4a0');
-const STONE = ramp('#1e1a20', '#3a3640', '#58525c', '#7a7480', '#a09aa4');
+const STONE = made('stone', '#1e1a20', '#3a3640', '#58525c', '#7a7480', '#a09aa4');
 
 const BASE: Pose = pose(STAND, { lean: 18, head: -12, an1: 18, an2: 60, af1: 60, af2: 80, ln1: 98, lf1: 80, b: 0, c: 0 });
 
