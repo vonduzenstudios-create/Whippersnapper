@@ -90,6 +90,11 @@ export class FormCanvas {
   private hgt: Float32Array; // how far it bulges toward the viewer, within its part
   private ramps: Ramp[] = [];
   private cur = 1;
+  /** The box everything drawn so far fits in, so `resolve` can skip the empty rest of a big cell. */
+  private x0 = Infinity;
+  private y0 = Infinity;
+  private x1 = -1;
+  private y1 = -1;
   /** Unit vector toward the key light (x right, y down, z toward the viewer). */
   L: [number, number, number];
   /** Added to the light of everything drawn from now on (negative for far-side limbs). */
@@ -121,6 +126,10 @@ export class FormCanvas {
     if (x < 0 || y < 0 || x >= this.w || y >= this.h || y > this.clipY) return;
     const i = y * this.w + x;
     if (this.part[i] === this.cur && this.mat[i] && this.hgt[i] > h) return;
+    if (x < this.x0) this.x0 = x;
+    if (x > this.x1) this.x1 = x;
+    if (y < this.y0) this.y0 = y;
+    if (y > this.y1) this.y1 = y;
     this.mat[i] = m;
     this.lit[i] = clamp01(lit + this.bias);
     this.part[i] = this.cur;
@@ -219,11 +228,13 @@ export class FormCanvas {
    */
   cloth(strands: V[][], r: Ramp, o: { folds?: number; lining?: Ramp; trim?: Ramp; trimAt?: number; phase?: number } = {}) {
     const S = strands.length - 1, T = strands[0].length - 1, folds = o.folds ?? S;
-    const at = (u: number, t: number): V => {
+    // a point of the cloth, left in (X, Y): this runs hundreds of thousands of times a sheet, so it makes no arrays
+    let X = 0, Y = 0;
+    const at = (u: number, t: number) => {
       const i = Math.min(S - 1, Math.floor(u * S)), a = u * S - i, j = Math.min(T - 1, Math.floor(t * T)), b = t * T - j;
-      const P = (s: number, k: number, axis: 0 | 1) => strands[s][k][axis];
-      const L = (axis: 0 | 1) => (P(i, j, axis) * (1 - b) + P(i, j + 1, axis) * b) * (1 - a) + (P(i + 1, j, axis) * (1 - b) + P(i + 1, j + 1, axis) * b) * a;
-      return [L(0), L(1)];
+      const p = strands[i][j], q = strands[i][j + 1], r = strands[i + 1][j], s = strands[i + 1][j + 1];
+      X = (p[0] * (1 - b) + q[0] * b) * (1 - a) + (r[0] * (1 - b) + s[0] * b) * a;
+      Y = (p[1] * (1 - b) + q[1] * b) * (1 - a) + (r[1] * (1 - b) + s[1] * b) * a;
     };
     let wide = 0, long = 0;
     for (let j = 0; j <= T; j++) wide = Math.max(wide, Math.hypot(strands[S][j][0] - strands[0][j][0], strands[S][j][1] - strands[0][j][1]));
@@ -231,16 +242,23 @@ export class FormCanvas {
     const nu = Math.max(2, Math.ceil(wide * 2.2)), nt = Math.max(2, Math.ceil(long * 2.2));
     for (let b = 0; b <= nt; b++)
       for (let a = 0; a <= nu; a++) {
-        const u = a / nu, t = b / nt, p = at(u, t), q = at(u, Math.min(1, t + 0.06)), w = at(Math.min(1, u + 0.08), t);
-        const e = at(u, Math.max(0, t - 0.06)), z = at(Math.max(0, u - 0.08), t);
-        const down: V = [q[0] - e[0], q[1] - e[1]], across: V = [w[0] - z[0], w[1] - z[1]];
-        const turned = across[0] * down[1] - across[1] * down[0] < 0;
+        const u = a / nu, t = b / nt;
+        at(u, Math.min(1, t + 0.06));
+        let dx = X, dy = Y;
+        at(u, Math.max(0, t - 0.06));
+        dx -= X, dy -= Y; // which way is down the cloth here
+        at(Math.min(1, u + 0.08), t);
+        let ax = X, ay = Y;
+        at(Math.max(0, u - 0.08), t);
+        ax -= X, ay -= Y; // and which way is across it
+        at(u, t);
+        const turned = ax * dy - ay * dx < 0;
         const mat = o.trim && t > (o.trimAt ?? 0.9) ? o.trim : turned && o.lining ? o.lining : r;
-        const dl = Math.hypot(down[0], down[1]) || 1;
+        const dl = Math.hypot(dx, dy) || 1;
         // cloth blown out flat catches the light from above; hanging straight it is lit from the side
-        const lift = 0.1 * (Math.abs(down[0]) / dl);
+        const lift = 0.1 * (Math.abs(dx) / dl);
         const l = 0.45 + lift + Math.cos(u * folds * Math.PI * 2 + (o.phase || 0)) * (0.1 + 0.16 * t) - (turned ? 0.12 : 0);
-        this.put(Math.round(p[0]), Math.round(p[1]), this.id(mat), l, 0);
+        this.put(Math.round(X), Math.round(Y), this.id(mat), l, 0);
       }
   }
   /**
@@ -362,7 +380,7 @@ export class FormCanvas {
   // ------------------------------------------------------------ to pixels
 
   resolve(o: ResolveOpts = {}): PixelCanvas {
-    const { w, h, mat, lit, part } = this;
+    const { w, h, mat, lit, part, x0, y0, x1, y1 } = this;
     const ink = o.ink || hex('#0a0810');
     const out = new PixelCanvas(w, h);
     // which way the light comes from on screen
@@ -376,8 +394,8 @@ export class FormCanvas {
       const j = at(x, y);
       return j < 0 || mat[j] === 0;
     };
-    for (let y = 0; y < h; y++)
-      for (let x = 0; x < w; x++) {
+    for (let y = y0; y <= y1; y++)
+      for (let x = x0; x <= x1; x++) {
         const i = y * w + x;
         if (!mat[i]) continue;
         const r = this.ramps[mat[i] - 1], n = r.length;
@@ -397,11 +415,12 @@ export class FormCanvas {
       }
     if (o.outline === false) return out;
     // the outline, tinted by what it borders and lighter where the light hits
-    for (let y = 0; y < h; y++)
-      for (let x = 0; x < w; x++) {
+    const sides = [[-sx, 0], [0, -sy], [sx, 0], [0, sy]];
+    for (let y = Math.max(0, y0 - 1); y <= Math.min(h - 1, y1 + 1); y++)
+      for (let x = Math.max(0, x0 - 1); x <= Math.min(w - 1, x1 + 1); x++) {
         if (mat[y * w + x]) continue;
         let best = -1, lightSide = false;
-        for (const [dx, dy] of [[-sx, 0], [0, -sy], [sx, 0], [0, sy]]) {
+        for (const [dx, dy] of sides) {
           const j = at(x + dx, y + dy);
           if (j < 0 || !mat[j]) continue;
           if (best < 0) {
