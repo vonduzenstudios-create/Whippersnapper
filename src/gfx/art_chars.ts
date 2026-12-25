@@ -18,5 +18,5 @@ export interface Pose {
   mouth?: number;
 }
 
-export const HERO_W = 48, HERO_H = 48, HERO_AX = 24, HERO_AY = 28, HERO_FEET = 46;
+export const HERO_W = 80, HERO_H = 72, HERO_AX = 40, HERO_AY = 46, HERO_FEET = 64; // roomy: hair, scarves and coats fly
 export const ATTACK_DIRS = [90, 135, 178, 45, 4]; // fwd, upfwd, up, downfwd, down

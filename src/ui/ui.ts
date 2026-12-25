@@ -875,12 +875,12 @@ export class UI {
         c.strokeRect(cx - 62.5, top + 2.5, 125, 147);
       }
       // the chosen twin walks in place, the other stands idle and dimmed.
-      // Drawn at 3x from the middle 40x40 of the 48x48 frame.
+      // Drawn at 3x from the 40x40 round the figure.
       const s = this.g.heroSheets[id];
       const a = sel ? s.anims.walk : s.anims.idle;
-      const f = a[Math.floor(this.t / (sel ? 6 : 20)) % a.length];
+      const f = a[Math.floor(this.t / (sel ? 3.6 : 8)) % a.length];
       c.globalAlpha = sel ? 1 : 0.45;
-      c.drawImage(s.tex.image as HTMLCanvasElement, (f % s.cols) * s.cw + 4, Math.floor(f / s.cols) * s.ch + 6, 40, 40, cx - 60, top + 4, 120, 120);
+      c.drawImage(s.tex.image as HTMLCanvasElement, (f % s.cols) * s.cw + s.ax - 23, Math.floor(f / s.cols) * s.ch + s.ay - 21, 40, 40, cx - 60, top + 4, 120, 120);
       c.globalAlpha = 1;
       drawText(c, `${hero(id).name} ${hero(id).surname}`, cx, top + 126, sel ? GOLD : DIM, '#000', 'center');
       const sub = this.g.world === 'abbey' ? hero(id).title : `ILSABET'S ${hero(id).child}`;
@@ -1242,8 +1242,8 @@ export class UI {
     const lx = x + 8, lw = 92;
     this.card(lx, y + 8, lw, 90);
     const s = g.sheets.hero, a = s.anims.idle;
-    const f = a[Math.floor(this.t / 20) % a.length];
-    c.drawImage(s.tex.image as HTMLCanvasElement, (f % s.cols) * s.cw + 4, Math.floor(f / s.cols) * s.ch + 6, 40, 40, lx + 6, y + 13, 80, 80);
+    const f = a[Math.floor(this.t / 8) % a.length];
+    c.drawImage(s.tex.image as HTMLCanvasElement, (f % s.cols) * s.cw + s.ax - 23, Math.floor(f / s.cols) * s.ch + s.ay - 21, 40, 40, lx + 6, y + 13, 80, 80);
     drawText(c, g.text('{NAME} {SURNAME}'), lx + lw / 2, y + 103, GOLD, '#000', 'center');
     drawText(c, g.text('{TITLE}'), lx + lw / 2, y + 113, DIM, '#000', 'center');
     const sel = this.focus === 'panel';

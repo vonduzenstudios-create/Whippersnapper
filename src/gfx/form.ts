@@ -12,10 +12,61 @@
 //   - an outline tinted by the material it borders, lighter on the lit side
 import { PixelCanvas, RGBA, hex, mix } from './pixel';
 
-/** A material's colors, darkest first. */
-export type Ramp = RGBA[];
+/** What a surface is made of. Each kind breaks up the smooth shading in its own way (see `grain`). */
+export type Surface = 'fur' | 'scales' | 'cloth' | 'metal' | 'stone' | 'bone' | 'wood' | 'hide' | 'feathers';
+/** A material: its colors, darkest first, and optionally what its surface is like. */
+export interface Ramp extends Array<RGBA> {
+  surface?: Surface;
+}
 export const ramp = (...h: string[]): Ramp => h.map((s) => hex(s));
+/** A material with a surface: `made('fur', '#201814', ...)`. */
+export const made = (surface: Surface, ...h: string[]): Ramp => Object.assign(ramp(...h), { surface });
 
+/** A repeatable random number 0..1 for a grid square. */
+const hash = (x: number, y: number) => {
+  const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+  return n - Math.floor(n);
+};
+/**
+ * How a surface changes the light at a point. (u, v) are pixels along and across the shape, so
+ * the detail is fixed to the limb and moves with it; `r` is the shape's radius there (thin
+ * parts are left smooth, where texture would only be noise) and `l` the light before.
+ */
+function grain(kind: Surface, u: number, v: number, r: number, l: number): number {
+  if (r < 2.2) return kind === 'metal' ? l + (l > 0.78 ? 0.14 : l < 0.45 ? -0.08 : 0) : l;
+  switch (kind) {
+    case 'fur': // locks lying along the limb
+      return l + (hash(Math.floor((u + Math.floor(v) * 2.6) / 4.5), Math.floor(v / 1.5)) - 0.5) * 0.26;
+    case 'feathers': {
+      const row = Math.floor(u / 5), a = ((v + (row % 2) * 2) % 4 + 4) % 4, b = ((u % 5) + 5) % 5;
+      return l + (b < 1.1 + Math.abs(a - 2) * 0.7 ? -0.16 : 0.05);
+    }
+    case 'scales': {
+      const row = Math.floor(u / 3), a = ((v + (row % 2) * 1.5) % 3 + 3) % 3, b = ((u % 3) + 3) % 3;
+      return l + (b < 1 && a >= 1 ? 0.12 : b >= 2 || a < 1 ? -0.09 : 0);
+    }
+    case 'cloth': // folds running down the length, deeper toward the shade
+      return l + Math.sin(v * 1.25 + Math.sin(u * 0.22) * 1.3) * (0.05 + (1 - l) * 0.07);
+    case 'metal': // a hard highlight, a dark band under it, and a little of the ground thrown back
+      return l > 0.86 ? l + 0.12 : l > 0.62 && l < 0.7 ? l + 0.07 : l < 0.5 && l > 0.32 ? l - 0.1 : l;
+    case 'stone': {
+      const h = hash(Math.floor(u / 2.4), Math.floor(v / 2.2));
+      return l + (h > 0.86 ? -0.2 : h < 0.12 ? 0.12 : 0);
+    }
+    case 'bone': {
+      const h = hash(Math.floor(u / 1.6), Math.floor(v / 1.6));
+      return l + (h > 0.92 ? -0.2 : 0) + Math.sin(u * 0.7) * 0.03;
+    }
+    case 'wood':
+      return l + (hash(Math.floor(u / 9), Math.floor(v / 1.2)) - 0.5) * 0.24;
+    case 'hide': {
+      const h = hash(Math.floor(u / 2.2), Math.floor(v / 2.2));
+      return l + (h > 0.8 ? 0.1 : h < 0.2 ? -0.1 : 0);
+    }
+  }
+}
+
+export type V = [number, number];
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
 export interface ResolveOpts {
@@ -75,9 +126,15 @@ export class FormCanvas {
     this.part[i] = this.cur;
     this.hgt[i] = h;
   }
-  /** Light on a surface whose normal is (nx, ny, nz): half-Lambert, so shadows keep some shape. */
-  private light(nx: number, ny: number, nz: number) {
-    return 0.5 + 0.5 * (nx * this.L[0] + ny * this.L[1] + nz * this.L[2]);
+  /**
+   * Light on a surface whose normal is (nx, ny, nz): half-Lambert, so shadows keep some shape.
+   * On anything big enough to show it (radius `r`), the edge turned right away from the light
+   * picks up a little that bounces back off the surroundings, which is what makes it look round.
+   */
+  private light(nx: number, ny: number, nz: number, r = 0) {
+    const d = nx * this.L[0] + ny * this.L[1] + nz * this.L[2];
+    const bounce = r > 4 && d < -0.3 ? (-d - 0.3) * 0.34 : 0;
+    return 0.5 + 0.5 * d + bounce;
   }
   filled(x: number, y: number) {
     x = Math.round(x);
@@ -89,7 +146,7 @@ export class FormCanvas {
 
   /** A rounded lump (an ellipsoid seen from the front), turned by `rot`. `flat` < 1 flattens its shading. */
   ball(cx: number, cy: number, rx: number, ry: number, r: Ramp, rot = 0, flat = 1) {
-    const m = this.id(r), R = Math.max(rx, ry), c = Math.cos(rot), s = Math.sin(rot);
+    const m = this.id(r), R = Math.max(rx, ry), c = Math.cos(rot), s = Math.sin(rot), small = Math.min(rx, ry), kind = r.surface;
     for (let y = Math.floor(cy - R); y <= Math.ceil(cy + R); y++)
       for (let x = Math.floor(cx - R); x <= Math.ceil(cx + R); x++) {
         const dx = x - cx, dy = y - cy;
@@ -98,7 +155,8 @@ export class FormCanvas {
         if (q > 1) continue;
         const nz = Math.sqrt(1 - q * flat * flat);
         const lx = u * flat, ly = v * flat;
-        this.put(x, y, m, this.light(lx * c - ly * s, lx * s + ly * c, nz), nz * Math.min(rx, ry));
+        const l = this.light(lx * c - ly * s, lx * s + ly * c, nz, small);
+        this.put(x, y, m, kind ? grain(kind, u * rx, v * ry, small, l) : l, nz * small);
       }
   }
   /**
@@ -106,8 +164,8 @@ export class FormCanvas {
    * `tone(t)` adds light along its length (t = 0 at the start, 1 at the end).
    */
   limb(x0: number, y0: number, x1: number, y1: number, r0: number, r1: number, r: Ramp, flat = 1, tone?: (t: number) => number) {
-    const m = this.id(r), R = Math.max(r0, r1);
-    const dx = x1 - x0, dy = y1 - y0, l2 = dx * dx + dy * dy || 1;
+    const m = this.id(r), R = Math.max(r0, r1), kind = r.surface;
+    const dx = x1 - x0, dy = y1 - y0, l2 = dx * dx + dy * dy || 1, len = Math.sqrt(l2);
     for (let y = Math.floor(Math.min(y0, y1) - R); y <= Math.ceil(Math.max(y0, y1) + R); y++)
       for (let x = Math.floor(Math.min(x0, x1) - R); x <= Math.ceil(Math.max(x0, x1) + R); x++) {
         const t = clamp01(((x - x0) * dx + (y - y0) * dy) / l2);
@@ -117,7 +175,9 @@ export class FormCanvas {
         if (d > rad) continue;
         const k = flat / (rad || 1);
         const nz = Math.sqrt(Math.max(0, 1 - d * d * k * k));
-        this.put(x, y, m, this.light(ox * k, oy * k, nz) + (tone ? tone(t) : 0), nz * rad);
+        let l = this.light(ox * k, oy * k, nz, rad);
+        if (kind) l = grain(kind, t * len, (ox * -dy + oy * dx) / len, rad, l);
+        this.put(x, y, m, l + (tone ? tone(t) : 0), nz * rad);
       }
   }
   /** A flat disc at a fixed light (a glow, a flame's heart). */
@@ -145,6 +205,58 @@ export class FormCanvas {
       for (let k = 0; k + 1 < xs.length; k += 2)
         for (let x = Math.round(xs[k]); x < Math.round(xs[k + 1]); x++) this.put(x, y, m, typeof lit === 'number' ? lit : lit(x, y), 0);
     }
+  }
+
+  /** A tube along a curve: a limb through every point in turn, its radius running from r0 to r1. */
+  tube(pts: V[], r0: number, r1: number, r: Ramp, flat = 1) {
+    const n = pts.length - 1;
+    for (let i = 0; i < n; i++) this.limb(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], r0 + ((r1 - r0) * i) / n, r0 + ((r1 - r0) * (i + 1)) / n, r, flat);
+  }
+  /**
+   * Hanging cloth, stretched between strands (each a list of points from where it is pinned
+   * down to the hem, all the same length). `folds` ridges run down it and deepen toward the
+   * hem. Where the cloth has turned over, `lining` shows; `trim` colors the last bit of the hem.
+   */
+  cloth(strands: V[][], r: Ramp, o: { folds?: number; lining?: Ramp; trim?: Ramp; trimAt?: number; phase?: number } = {}) {
+    const S = strands.length - 1, T = strands[0].length - 1, folds = o.folds ?? S;
+    const at = (u: number, t: number): V => {
+      const i = Math.min(S - 1, Math.floor(u * S)), a = u * S - i, j = Math.min(T - 1, Math.floor(t * T)), b = t * T - j;
+      const P = (s: number, k: number, axis: 0 | 1) => strands[s][k][axis];
+      const L = (axis: 0 | 1) => (P(i, j, axis) * (1 - b) + P(i, j + 1, axis) * b) * (1 - a) + (P(i + 1, j, axis) * (1 - b) + P(i + 1, j + 1, axis) * b) * a;
+      return [L(0), L(1)];
+    };
+    let wide = 0, long = 0;
+    for (let j = 0; j <= T; j++) wide = Math.max(wide, Math.hypot(strands[S][j][0] - strands[0][j][0], strands[S][j][1] - strands[0][j][1]));
+    for (const st of strands) long = Math.max(long, st.slice(1).reduce((n, p, j) => n + Math.hypot(p[0] - st[j][0], p[1] - st[j][1]), 0));
+    const nu = Math.max(2, Math.ceil(wide * 2.2)), nt = Math.max(2, Math.ceil(long * 2.2));
+    for (let b = 0; b <= nt; b++)
+      for (let a = 0; a <= nu; a++) {
+        const u = a / nu, t = b / nt, p = at(u, t), q = at(u, Math.min(1, t + 0.06)), w = at(Math.min(1, u + 0.08), t);
+        const e = at(u, Math.max(0, t - 0.06)), z = at(Math.max(0, u - 0.08), t);
+        const down: V = [q[0] - e[0], q[1] - e[1]], across: V = [w[0] - z[0], w[1] - z[1]];
+        const turned = across[0] * down[1] - across[1] * down[0] < 0;
+        const mat = o.trim && t > (o.trimAt ?? 0.9) ? o.trim : turned && o.lining ? o.lining : r;
+        const dl = Math.hypot(down[0], down[1]) || 1;
+        // cloth blown out flat catches the light from above; hanging straight it is lit from the side
+        const lift = 0.1 * (Math.abs(down[0]) / dl);
+        const l = 0.45 + lift + Math.cos(u * folds * Math.PI * 2 + (o.phase || 0)) * (0.1 + 0.16 * t) - (turned ? 0.12 : 0);
+        this.put(Math.round(p[0]), Math.round(p[1]), this.id(mat), l, 0);
+      }
+  }
+  /**
+   * A small picture drawn by hand: one character per pixel, `key` saying which material and
+   * light each stands for (anything not in it is left out). Its point (ax, ay) lands on (x, y),
+   * turned by `rot`. For faces, where every pixel has to be exactly where it is.
+   */
+  stamp(rows: string[], key: Record<string, [Ramp, number]>, x: number, y: number, ax: number, ay: number, rot = 0) {
+    const c = Math.cos(rot), s = Math.sin(rot), w = rows[0].length, h = rows.length, R = Math.ceil(Math.hypot(w, h));
+    const X = Math.round(x), Y = Math.round(y);
+    for (let j = -R; j <= R; j++)
+      for (let i = -R; i <= R; i++) {
+        const u = Math.round(i * c + j * s + ax), v = Math.round(-i * s + j * c + ay);
+        const k = key[rows[v]?.[u]];
+        if (k) this.put(X + i, Y + j, this.id(k[0]), k[1], 99);
+      }
   }
 
   // ------------------------------------------------------------ details
@@ -239,8 +351,6 @@ export class FormCanvas {
     return out;
   }
 }
-
-export type V = [number, number];
 
 /**
  * Drawing tools for one piece of a puppet: the piece is described in its own space (x toward
