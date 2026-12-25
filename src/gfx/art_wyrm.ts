@@ -1,5 +1,5 @@
 // The Ossuary Wyrm: a serpent fused from the bones of the forgotten dead, burning inside.
-// Form shaded since 0.21.0; remade in 0.35.0 with real bone, a crown of horns and the dead in it.
+// Form shaded since 0.21.0; remade in 0.36.0 with real bone, a crown of horns and the dead in it.
 //
 // The Wyrm was always a puppet: a skull and a chain of vertebrae that the boss strings along
 // its path. But its pieces used to be one drawing each, turned by the GPU, which smears the
