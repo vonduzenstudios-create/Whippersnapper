@@ -1,4 +1,4 @@
-// The Hollow Colossus as a walking knight (0.27.0, the Foundry trial fight; remade in 0.36.0):
+// The Hollow Colossus as a walking knight (0.27.0, the Foundry trial fight; remade in 0.38.0):
 // a jointed puppet in the Bell-Mother's style. Hips, a leaning torso, a helm, a sword arm and a
 // shield arm of two bones each, legs solved from where the feet stand. `knight()` draws one
 // pose; every animation is a pose computed from a clock.

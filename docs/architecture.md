@@ -15,6 +15,7 @@ src/
   gfx/art_hunter.ts the twins as form-shaded puppets: one skeleton and set of poses, a `Look` each (Anzel's coat and short hair, Vesna's skirt, thigh boots and ponytail)
   gfx/art_hound.ts  Gnarlfang (flayed and cinder forms) as a form-shaded puppet: a Pose, IK legs, looping animations. Preview on /bosses.html
   gfx/form.ts       FormCanvas: form shading for big sprites (volumes, material ramps, contact shadows, rim light, tinted outline)
+  gfx/fire.ts       flames and glowing cracks for form-shaded figures (Gnarlfang's cinder form, the Colossus knight)
   gfx/art_wyrm.ts   the Ossuary Wyrm: skull and vertebrae drawn once per heading (32), so the boss never rotates a sprite. Sheets `wyrm` and `wyrmBody`
   gfx/art_bellmother.ts the Bell-Mother as a jointed puppet: a skeleton, a Pose, and animations that are poses computed from a clock
   gfx/art_items.ts  item icons (incl. gold, gold pile, soul shard), candles/torch/save altar, fx sheet (incl. feather, rock, shockwave, hook, hex, ice slick, icicle), fire sheet, relicfx sheet (glide wings, shield bubble, ice block), ring sheet (bell toll)
@@ -179,3 +180,9 @@ World flags in use: `crypt_drained` (Flooded Crypt lever), `pass_buried` (the av
 - `Rig` has whole body parts: `muscle`, `shoe`, `fist`, `plateLeg`, `plateArm`, `pauldron`, `visage` (a face), `robe`, `sleeve`.
 - Call `next()` before a small detail that sits on a bigger shape, or the bigger shape's height hides it.
 - To look at a sheet without starting the game: `npm run -s sheets -- out.png 3 mini:lycan` (the header of `tools/render_sheets.ts` explains the rest).
+
+## Added in 0.38.0 (the four big bosses)
+
+- `gfx/fire.ts`: `flames(...)` draws a tongue-by-tongue fire from one point to another, moved by a `clock`; `cracks(...)` draws molten seams in a crust. Both take a `FormCanvas`, so the fire sits in front of or behind the parts of a figure.
+- `buildSheet` (`gfx/view.ts`) keeps a sheet's texture at most 4096 px wide, whatever the cell size.
+- `UI.drawFrame` measures the part of a cell an animation really fills (cached), then centers it and shrinks it to fit the bestiary box. A boss may have a cell far bigger than its body.

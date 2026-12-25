@@ -1,4 +1,4 @@
-// Gnarlfang, the two-headed hound of the kennels: a form-shaded puppet (0.22.0, remade in 0.36.0).
+// Gnarlfang, the two-headed hound of the kennels: a form-shaded puppet (0.22.0, remade in 0.38.0).
 //   First form ("flayed"): skinned. Raw muscle in bundles you can count the fibres of, tendons
 //     over the joints, ribs showing, and what is left of a black pelt hanging off its back.
 //     A spiked collar and a snapped chain; one head's eyes were put out long ago.

@@ -1,4 +1,4 @@
-// The Bell-Mother, a jointed puppet (0.20.0, remade in 0.36.0): a harpy queen in the rags of a
+// The Bell-Mother, a jointed puppet (0.20.0, remade in 0.38.0): a harpy queen in the rags of a
 // bell-ringer's habit, a halo of feathers behind a bronze circlet, the great wings of a night
 // bird, a girdle of hand bells, and the cut ropes of her tower still knotted at her wrists.
 //
