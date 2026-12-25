@@ -9,11 +9,13 @@ import { buildDogSheet, buildHarpySheet, buildWraithSheet, buildCrawlerSheet, bu
 import { buildHoundSheet, buildCinderHoundSheet } from '../gfx/art_hound';
 import { buildAnzelSheet, buildVesnaSheet } from '../gfx/art_hunter';
 import { buildBellMotherSheet } from '../gfx/art_bellmother';
-import { buildSerpentSheet, buildFigureSheet } from '../gfx/art_depths';
+import { buildSerpentSheet } from '../gfx/art_depths';
 import { buildLeviathanSheet } from '../gfx/art_lockwyrm';
 import { buildGorgonSheet } from '../gfx/art_stonebride';
 import { buildYetiSheet } from '../gfx/art_rimehide';
-import { buildColossusSheet, buildArchivistSheet, buildPropSheet, buildTallPropSheet } from '../gfx/art_bosses2';
+import { buildColossusSheet } from '../gfx/art_colossus';
+import { buildArchivistSheet, buildFigureSheet } from '../gfx/art_archivist';
+import { buildPropSheet, buildTallPropSheet } from '../gfx/art_bosses2';
 import { buildItemSheet, buildCandleSheet, buildFxSheet, buildFireSheet, buildRelicFxSheet, buildRingSheet } from '../gfx/art_items';
 import { paintTiles } from '../gfx/tiles';
 import { buildBackdrop, buildWaterFront, Backdrop, WaterFront } from '../gfx/backdrops';

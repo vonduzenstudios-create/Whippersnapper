@@ -5,7 +5,7 @@ import { MINI_ART } from './gfx/minis';
 import { buildHoundSheet, buildCinderHoundSheet } from './gfx/art_hound';
 import { buildBellMotherSheet } from './gfx/art_bellmother';
 import { buildWyrmSheet, buildWyrmBodySheet } from './gfx/art_wyrm';
-import { buildSerpentSheet, buildFigureSheet } from './gfx/art_depths';
+import { buildSerpentSheet } from './gfx/art_depths';
 import { buildRimehideSheet, buildRimePropSheet } from './gfx/art_rimehide';
 import { buildIronKnightSheet, buildFoundrySheet } from './gfx/art_ironknight';
 import { buildStoneBrideSheet, buildRotundaSheet } from './gfx/art_stonebride';
@@ -13,7 +13,9 @@ import { buildLockWyrmSheet, buildLockWyrmBodySheet, buildLockPropSheet } from '
 import { buildLeviathanSheet } from './gfx/art_lockwyrm';
 import { buildGorgonSheet } from './gfx/art_stonebride';
 import { buildYetiSheet } from './gfx/art_rimehide';
-import { buildColossusSheet, buildArchivistSheet, buildPropSheet, buildTallPropSheet } from './gfx/art_bosses2';
+import { buildColossusSheet } from './gfx/art_colossus';
+import { buildArchivistSheet, buildFigureSheet } from './gfx/art_archivist';
+import { buildPropSheet, buildTallPropSheet } from './gfx/art_bosses2';
 
 interface Option { name: string; note: string; sheet: SheetBuilder; anim: string }
 

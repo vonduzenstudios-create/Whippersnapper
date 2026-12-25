@@ -277,6 +277,28 @@ export class FormCanvas {
     }
   }
   /**
+   * A sheet of armor: a flat outline lit as if it bulged, its edges beveled (bright where they
+   * turn to the light, dark where they turn away) and drawn in `edge` if it is trimmed.
+   */
+  plate(pts: V[], mat: Ramp, bulge = 0.8, edge: Ramp = mat) {
+    const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, hw = (x1 - x0) / 2 || 1, hh = (y1 - y0) / 2 || 1;
+    this.next();
+    this.poly(pts, mat, (x, y) => {
+      const u = ((x - cx) / hw) * bulge * 0.85, v = ((y - cy) / hh) * bulge * 0.6, n = Math.sqrt(Math.max(0.05, 1 - u * u - v * v));
+      const l = 0.42 + 0.42 * (u * this.L[0] + v * this.L[1] + n * this.L[2] - 0.3) + (hash(x, y) - 0.5) * 0.05;
+      return l > 0.62 && l < 0.67 ? l + 0.12 : l; // a streak of polish
+    });
+    let area = 0;
+    pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length]; area += p[0] * q[1] - q[0] * p[1]; });
+    pts.forEach((p, i) => {
+      const q = pts[(i + 1) % pts.length], L = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, s = area > 0 ? 1 : -1;
+      const nx = ((q[1] - p[1]) / L) * s, ny = (-(q[0] - p[0]) / L) * s;
+      this.stroke(p[0] - nx, p[1] - ny, q[0] - nx, q[1] - ny, edge, 0.5 + 0.48 * (nx * this.L[0] + ny * this.L[1]));
+    });
+  }
+  /**
    * A small picture drawn by hand: one character per pixel, `key` saying which material and
    * light each stands for (anything not in it is left out). Its point (ax, ay) lands on (x, y),
    * turned by `rot`. For faces, where every pixel has to be exactly where it is.

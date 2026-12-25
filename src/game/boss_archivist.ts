@@ -40,6 +40,7 @@ const LINE_W = 150; // a page's text wraps at this many pixels
  */
 class Actor extends Ent {
   t = 0;
+  atkT = 0; // frames into its blow
   facing = 1;
   constructor(g: Game, private kind: 'pirate' | 'duelist' | 'golem', x: number, private floor: number, private target: number, dmg: number, private harmless: boolean) {
     super();
@@ -82,7 +83,10 @@ class Actor extends Ent {
       if ((this.facing > 0 ? this.x > this.target : this.x < this.target) || this.t > 400) this.leave(g);
     }
     s.opacity = Math.min(1, this.t / 14);
-    s.setFrame(atk ? A[this.kind + '_atk'][0] : A[this.kind][Math.floor(this.t / 8) % 2]);
+    // the blow plays through once from the frame it starts, then holds
+    this.atkT = atk ? this.atkT + 1 : 0;
+    const blow = A[this.kind + '_atk'], walk = A[this.kind];
+    s.setFrame(atk ? blow[Math.min(blow.length - 1, Math.floor(this.atkT / 3))] : walk[Math.floor(this.t / 3) % walk.length]);
     s.place(this.x, this.floor, this.facing < 0);
   }
   leave(g: Game) {
@@ -291,7 +295,8 @@ export class Archivist extends BossBase {
     const p = g.player, A = g.sheets.archivist.anims, s = this.sprite!, d = this.data, pg = this.page;
     this.minions = this.minions.filter((m) => !m.dead);
     this.findWords();
-    let frame = A.idle[Math.floor(g.frame / 12) % 4];
+    const loop = (a: number[], ticks: number) => a[Math.floor(g.frame / ticks) % a.length];
+    let frame = loop(A.idle, 9);
     switch (this.pat) {
       case 'enter':
         s.opacity = Math.min(1, this.pt / 60);
@@ -299,7 +304,7 @@ export class Archivist extends BossBase {
           g.audio.play('pages');
           g.bossIntro();
         }
-        if (this.pt > 80) frame = A.point[0];
+        if (this.pt > 80) frame = loop(A.point, 8);
         if (this.pt === 130) g.bossTalk();
         if (this.pt > 130) {
           this.pick('story');
@@ -311,7 +316,7 @@ export class Archivist extends BossBase {
         if (!pg && this.pt > (this.phase === 2 ? 60 : 100) && !this.minions.length && !d.fire) this.write(g);
         if (pg) {
           pg.t++;
-          frame = A.write[Math.floor(g.frame / 8) % 2];
+          frame = loop(A.write, 5);
           if (pg.state === 'write') {
             pg.shown += this.phase === 2 ? 0.6 : 0.4;
             if (Math.floor(pg.shown) % 3 === 0 && g.frame % 4 === 0) g.audio.play('talk');
@@ -334,7 +339,7 @@ export class Archivist extends BossBase {
         }
         break;
       case 'rage':
-        frame = A.point[0];
+        frame = loop(A.point, 8);
         s.glow = 0.5;
         this.page = null;
         if (this.pt === 30) {
@@ -346,7 +351,7 @@ export class Archivist extends BossBase {
         if (this.pt > 90) this.pick('story');
         break;
       case 'dying':
-        frame = A.recoil[0];
+        frame = loop(A.recoil, 6);
         this.page = null;
         this.dark = 0;
         if (this.deathT % 4 === 0) g.fx.burst(this.x + rand(-14, 14), this.y + rand(-30, 30), 'page', 2, 8, { speed: 1.4, grav: 0.03, life: 50, rot: 0.2, fade: true });
@@ -365,7 +370,7 @@ export class Archivist extends BossBase {
         if (p.alive && p.invuln <= 0 && overlap({ x: f.x, y: this.floorY - 40, hw: f.wide, hh: 40 }, p)) p.takeDamage(this.atk, f.x, false, true, 'magic');
       } else d.fire = null;
     }
-    if (this.recoil > 0) frame = A.recoil[0];
+    if (this.recoil > 0) frame = loop(A.recoil, 6);
     if (this.pat !== 'rage') s.glow = 0;
     s.setFrame(frame);
     s.place(this.x, this.y + 40);
