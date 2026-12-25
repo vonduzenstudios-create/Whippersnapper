@@ -149,7 +149,7 @@ export class Yeti extends BossBase {
     const fast = this.phase === 2 ? 1.25 : 1;
     const ground = this.floorY - this.hh;
     const dx = p.x - this.x;
-    let frame = A.idle[Math.floor(g.frame / 20) % 2];
+    let frame = A.idle[Math.floor(g.frame / 10) % A.idle.length];
     this.shadow.visible = false;
     // the lake: broken slabs freeze over again in time, and its water is deadly cold
     const CR = g.sheets.props.anims.crack;
@@ -194,7 +194,7 @@ export class Yeti extends BossBase {
         const ahead = this.slabAt(this.x + this.facing * 44);
         const open = ahead >= 0 && this.slabs[ahead].hits >= 3;
         if (Math.abs(dx) > 90 && !open) this.x += this.facing * 1.1 * fast;
-        frame = A.walk[Math.floor(this.pt / 9) % 4];
+        frame = A.walk[Math.floor(this.pt / 5) % A.walk.length];
         if (this.pt > 80 / fast) this.pick(this.last === 'snowball' ? 'leap' : this.choose(['snowball', 'snowball', 'leap']));
         break;
       }
@@ -249,7 +249,7 @@ export class Yeti extends BossBase {
         break;
       }
       case 'stuck':
-        frame = A.stuck[Math.floor(this.pt / 12) % 2];
+        frame = A.stuck[Math.floor(this.pt / 7) % A.stuck.length];
         this.y = ground;
         if (this.pt % 30 === 0) g.fx.burst(this.x + rand(-30, 30), this.floorY + 4, 'splash', 1, 0, { life: 18 });
         if (this.pt > STUCK) this.climbOut(g);

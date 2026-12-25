@@ -238,6 +238,17 @@ Gates and rewards to come back for:
 | Sky cells (Pilgrim's Road, Cliffs, Drawbridge) | double jump | Might Seed, Ward Seed, Heart Max Up |
 | Ice Conduit shelf / Cistern tank | high tide (swim + leap) or double jump | Might Seed + potion, Ward Seed |
 
+## The rebuilt Vael Keep (0.33.0)
+
+`src/world/vael/`: one file per group of areas, `kit.ts` for shared pieces, and `index.ts` with `LINKS` (every doorway and the gate on it) and the order of play. Rooms are declared as in the abbey: a rectangle on the map grid plus a `build()`; the links cut both sides of each doorway and `auto()` adds landings and climbs.
+
+- **Shape**: the Throat is the spine. Each relic takes you one floor further up or down it, and every wing ends in a way back to it.
+- **Order**: Chain Grapple (Reaper), then Greaves (Lady Marrow) and Mantle (Castellan) in any order, Pearl (Mawtoad), Coil (Abbess), Shroud (Miller), Ward (Saint). Seals: Stalker, Baron, Star-Reader. Then the Wyrm.
+- **New tiles and props**: `F` ashfire (solid unless the Ward is up), `Q` way mirror. `gateFlag: 'a+b+c'` opens when all are set. `RoomDef.arena` gives the open columns of a boss room with thick walls, `bossPower` multiplies its boss's health.
+- **Mini-bosses** (`k.mini`) stay dead (`mini_<room>_<letter>` flags).
+- `buildWorld(..., grates = true)` puts a grate over every plain floor hole and roofs outdoor rooms where another room sits on top.
+- After any change run `npm run check:rooms` and `npm run check:vael`.
+
 ## NEW GAME +: the Drowned Abbey (0.28.0)
 
 A separate map (`src/world/rooms_abbey.ts`, 120 rooms, its own grid: the cells don't clash with the original map because the two are never loaded together). Built with `abbey_kit.ts`:

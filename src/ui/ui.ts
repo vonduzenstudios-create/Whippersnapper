@@ -1,9 +1,13 @@
 // HUD, menus, title, map and end screens — all drawn on the 2D overlay canvas.
+import { SONGS } from '../audio/songs';
+import { SFX } from '../audio/sfx';
 import type { Game } from '../game/game';
 import { drawText, drawBigText, textWidth } from '../gfx/font';
 import { VW, VH, SCREEN_COLS, SCREEN_ROWS } from '../config';
-import { ITEMS, ENEMY, PICKUP_NAMES, dropChance, DIFFICULTIES, SHOP, xpForLevel } from '../game/data';
+import { ITEMS, ENEMY, ENEMY_LETTER, PICKUP_NAMES, dropChance, DIFFICULTIES, SHOP, xpForLevel } from '../game/data';
 import { BOSSES } from '../game/bosses';
+import { portraitImage, wantPortraits } from '../gfx/portrait_bank';
+import { HERO_FEET } from '../gfx/art_chars';
 import { drawHud, HUD_STYLES, HudStyle, loadHudStyle, saveHudStyle } from './hud';
 import { Hunter } from '../game/stats';
 import { REBINDABLE, keyLabel, PAD_NAMES, Action, ACTION_LABEL } from '../core/input';
@@ -39,6 +43,12 @@ const STAT_DOWN = '#ff5060'; // ...or fall
 /** The game-over menu. RETRY ROOM is a debug option (it rewinds to entering the room) and won't ship. */
 const GAMEOVER_OPTS = ['CONTINUE FROM LAST REST', 'RETRY ROOM (DEBUG)', 'RETURN TO TITLE'];
 
+/** Everything on the SOUND TEST list: 'hit_bone' reads as HIT BONE, 'levelUp' as LEVEL UP. */
+const SOUNDS = [
+  ...Object.keys(SONGS).map((id) => ({ id, song: true })),
+  ...Object.keys(SFX).filter((id) => id !== 'fart').map((id) => ({ id, song: false })), // the crouching secret stays one
+].map((s) => ({ ...s, name: s.id.replace(/([A-Z0-9]+)/g, ' $1').replace('_', ' ').toUpperCase() }));
+
 type PauseTab = 'status' | 'equip' | 'items' | 'relics' | 'bestiary' | 'map' | 'controls' | 'sound' | 'title';
 const TABS: { id: PauseTab; label: string }[] = [
   { id: 'status', label: 'STATUS' },
@@ -63,6 +73,9 @@ export class UI {
   titleControls = false;
   roomPick = false; // TEST ROOM: the room list is open
   roomSel = 0; // index into g.defs
+  /** SOUND TEST is open: everything there is to hear, songs first (see updateSoundPick). */
+  soundPick = false;
+  soundSel = 0;
   enemyPick: TestEntry[] | null = null; // TEST ENEMY: the enemy list, while it's open
   enemySel = 0;
   heroSel = 0; // character select: 0 = Vesna, 1 = Anzel
@@ -91,8 +104,9 @@ export class UI {
 
   enterTitle() {
     const g = this.g;
-    g.setWorld('ash'); // the title shows the original game's drawbridge
+    g.setWorld('vael'); // the title shows its long bridge
     g.state = 'title';
+    wantPortraits(['vesna_smile', 'anzel_neutral', 'anzel_smile', 'vesna_neutral', 'vesna_smile_blink', 'anzel_smile_blink']); // for the character select
     g.hunter = new Hunter();
     g.zone = '';
     g.cutscene = null;
@@ -104,14 +118,17 @@ export class UI {
     g.player.sprite.visible = false;
     g.banner.t = 0;
     this.titleOpts = [
-      ...(Hunter.hasSave('ash') ? ['CONTINUE'] : []),
+      ...(Hunter.hasSave('vael') ? ['CONTINUE'] : []),
       'NEW GAME',
+      Hunter.hasSave('ash') ? 'CONTINUE OLD KEEP' : 'THE OLD KEEP', // the first map, before it was rebuilt
       ...(Hunter.hasSave('abbey') ? ['CONTINUE +'] : []),
       'NEW GAME +', // the Drowned Abbey: a new story on its own map
       'TEST ROOM',
       'TEST ENEMY',
+      'SOUND TEST',
       'CONTROLS',
     ];
+    this.soundPick = false;
     this.titleSel = 0;
     this.titleControls = false;
     this.roomPick = false;
@@ -252,6 +269,7 @@ export class UI {
     }
     if (this.roomPick) return this.updateRoomPick();
     if (this.enemyPick) return this.updateEnemyPick();
+    if (this.soundPick) return this.updateSoundPick();
     if (inp.mUp) {
       this.titleSel = (this.titleSel + this.titleOpts.length - 1) % this.titleOpts.length;
       g.audio.play('menu');
@@ -263,20 +281,21 @@ export class UI {
     if (inp.confirm) {
       const o = this.titleOpts[this.titleSel];
       g.audio.play('confirm');
-      if (o === 'NEW GAME' || o === 'NEW GAME +') {
-        g.setWorld(o === 'NEW GAME +' ? 'abbey' : 'ash');
+      if (o === 'NEW GAME' || o === 'NEW GAME +' || o === 'THE OLD KEEP') {
+        g.setWorld(o === 'NEW GAME +' ? 'abbey' : o === 'THE OLD KEEP' ? 'ash' : 'vael');
         g.state = 'select';
         this.selStep = 'hero';
         this.heroSel = g.heroChoice === 'anzel' ? 1 : 0;
-      } else if (o === 'CONTINUE' || o === 'CONTINUE +') {
-        g.setWorld(o === 'CONTINUE +' ? 'abbey' : 'ash');
+      } else if (o.startsWith('CONTINUE')) {
+        g.setWorld(o === 'CONTINUE +' ? 'abbey' : o === 'CONTINUE' ? 'vael' : 'ash');
         g.continueGame();
       } else if (o === 'TEST ROOM') {
         this.roomPick = true;
       } else if (o === 'TEST ENEMY') {
         this.enemyPick = testEntries();
         this.enemySel = clamp(this.enemySel, 0, this.enemyPick.length - 1);
-      } else this.titleControls = true;
+      } else if (o === 'SOUND TEST') this.soundPick = true;
+      else this.titleControls = true;
       inp.flush();
     }
   }
@@ -328,6 +347,27 @@ export class UI {
     }
   }
 
+  /** SOUND TEST: up/down picks, left/right jumps a page, confirm plays it (a song keeps playing until another), cancel goes back. */
+  updateSoundPick() {
+    const g = this.g, inp = g.input, n = SOUNDS.length;
+    const step = inp.mUp ? -1 : inp.mDown ? 1 : inp.mLeft ? -ROOM_ROWS : inp.mRight ? ROOM_ROWS : 0;
+    if (step) this.soundSel = Math.abs(step) === 1 ? (this.soundSel + step + n) % n : clamp(this.soundSel + step, 0, n - 1);
+    const s = SOUNDS[this.soundSel];
+    if (inp.cancel) {
+      this.soundPick = false;
+      g.music.setIntensity(0);
+      g.music.play('title');
+      g.audio.play('cancel');
+      inp.flush();
+    } else if (inp.confirm) {
+      if (s.song) {
+        g.music.setIntensity(1); // the fight songs with their second-phase parts
+        g.music.play(s.id, 0.2);
+      } else g.audio.play(s.id);
+      inp.flush();
+    }
+  }
+
   /**
    * Character select (after NEW GAME): left/right picks a twin, confirm moves on to the
    * difficulty list (up/down), and confirm there starts the intro. Cancel steps back.
@@ -358,7 +398,7 @@ export class UI {
     }
     if (inp.cancel) {
       g.state = 'title';
-      g.setWorld('ash');
+      g.setWorld('vael');
       g.audio.play('cancel');
       inp.flush();
     } else if (inp.confirm) {
@@ -494,7 +534,7 @@ export class UI {
       return;
     }
     if (tab === 'bestiary') {
-      const n = Object.keys(ENEMY).filter((k) => !ENEMY[k].test).length;
+      const n = this.beasts().length;
       if (inp.cancel || inp.mLeft) return back();
       if (inp.mUp) this.sel = (this.sel + n - 1) % n;
       if (inp.mDown) this.sel = (this.sel + 1) % n;
@@ -536,10 +576,10 @@ export class UI {
       return;
     }
     if (tab === 'sound') {
-      // OPTIONS: music volume, effects volume, difficulty, HUD style
+      // OPTIONS: music volume, effects volume, difficulty, HUD style, shake
       if (inp.cancel) return back();
       if (inp.mUp || inp.mDown) {
-        this.sel = (this.sel + (inp.mDown ? 1 : 3)) % 4;
+        this.sel = (this.sel + (inp.mDown ? 1 : 4)) % 5;
         g.audio.play('menu');
       }
       const d = (inp.mRight ? 1 : 0) - (inp.mLeft ? 1 : 0);
@@ -548,6 +588,7 @@ export class UI {
         if (this.sel === 0) g.audio.setMusicVol(vol(g.audio.musicVol));
         else if (this.sel === 1) g.audio.setSfxVol(vol(g.audio.sfxVol));
         else if (this.sel === 2) h.difficulty = clamp(h.difficulty + d, 0, DIFFICULTIES.length - 1);
+        else if (this.sel === 4) g.setShakeScale(clamp(g.shakeScale + d * 0.5, 0, 1));
         else {
           const n = HUD_STYLES.length, k = HUD_STYLES.findIndex((s) => s.id === this.hudStyle);
           this.hudStyle = HUD_STYLES[(k + d + n) % n].id;
@@ -676,9 +717,12 @@ export class UI {
     const g = this.g, c = this.ctx, h = g.hunter;
     // damage numbers
     for (const d of g.dmgNums) {
-      const x = g.view.sx(d.x), y = g.view.sy(d.y) - Math.min(d.t, 20) * 0.6;
-      if (d.t > 40 && d.t % 4 < 2) continue;
-      drawText(c, d.v, x, y, d.c, '#000', 'center');
+      const x = g.view.sx(d.x), y = g.view.sy(d.y);
+      if (d.t > 36 && d.t % 4 < 2) continue;
+      // it bursts out a size too big and white-hot, then settles
+      const size = (d.big ? 2 : 1) + (d.t < 4 ? 1 : 0);
+      if (size > 1) drawBigText(c, d.v, x, y - size * 3, size, d.t < 3 ? '#ffffff' : d.c, '#000');
+      else drawText(c, d.v, x, y - 3, d.c, '#000', 'center');
     }
     if (g.state === 'play' || g.state === 'talk') for (const o of g.overlays) o(c);
     if (g.state === 'title' || g.state === 'intro') return;
@@ -810,12 +854,14 @@ export class UI {
     if (this.titleControls) return this.drawControlsCard(VW / 2 - 110, 116);
     if (this.roomPick) return this.drawRoomPick();
     if (this.enemyPick) return this.drawEnemyPick();
+    if (this.soundPick) return this.drawSoundPick();
     if (!g.audio.ctx) {
       if (this.t % 60 < 40) drawText(c, 'PRESS ANY KEY', VW / 2, 140, PALE, '#000', 'center');
     } else {
+      const step = Math.min(13, Math.floor((VH - 34 - 114) / (this.titleOpts.length - 1))); // a long menu closes up
       this.titleOpts.forEach((o, i) => {
         const sel = i === this.titleSel;
-        drawText(c, (sel ? '> ' : '  ') + o + (sel ? ' <' : '  '), VW / 2, 128 + i * 13, sel ? `rgb(255,${200 + pulse * 55},${120 + pulse * 80})` : DIM, '#000', 'center');
+        drawText(c, (sel ? '> ' : '  ') + o + (sel ? ' <' : '  '), VW / 2, 114 + i * step, sel ? `rgb(255,${200 + pulse * 55},${120 + pulse * 80})` : DIM, '#000', 'center');
       });
     }
     drawText(c, 'EVERY PIXEL AND NOTE GENERATED BY CODE', VW / 2, VH - 22, DIM, '#000', 'center');
@@ -860,6 +906,23 @@ export class UI {
     drawText(c, 'F3 IN GAME OPENS THE ENEMY EDITOR', VW / 2, VH - 13, '#5a4a60', '#000', 'center');
   }
 
+  drawSoundPick() {
+    const g = this.g, c = this.ctx;
+    c.fillStyle = 'rgba(0,0,0,0.6)';
+    c.fillRect(0, 0, VW, VH);
+    const w = 240, x = VW / 2 - w / 2, y = 8, rowH = 13;
+    this.panel(x, y, w, 30 + ROOM_ROWS * rowH);
+    drawText(c, `SOUND TEST  ${this.soundSel + 1}/${SOUNDS.length}`, VW / 2, y + 7, GOLD, '#000', 'center');
+    const top = clamp(this.soundSel - Math.floor(ROOM_ROWS / 2), 0, Math.max(0, SOUNDS.length - ROOM_ROWS));
+    for (let i = 0; i < ROOM_ROWS && top + i < SOUNDS.length; i++) {
+      const s = SOUNDS[top + i], sel = top + i === this.soundSel, ry = y + 22 + i * rowH;
+      drawText(c, (sel ? '> ' : '  ') + s.name, x + 10, ry, sel ? GOLD : PALE);
+      const on = s.song && g.music.current === s.id;
+      drawText(c, on ? 'PLAYING' : s.song ? 'MUSIC' : 'EFFECT', x + w - 8, ry, on ? GOLD : s.song ? '#e07060' : DIM, '#000', 'right');
+    }
+    drawText(c, 'UP/DOWN: PICK  LEFT/RIGHT: PAGE  CONFIRM: PLAY  CANCEL: BACK', VW / 2, VH - 14, DIM, '#000', 'center');
+  }
+
   drawSelect() {
     const c = this.ctx;
     c.fillStyle = 'rgba(0,0,0,0.6)';
@@ -874,13 +937,23 @@ export class UI {
         c.strokeStyle = GOLD;
         c.strokeRect(cx - 62.5, top + 2.5, 125, 147);
       }
-      // the chosen twin walks in place, the other stands idle and dimmed.
-      // Drawn at 3x from the middle 40x40 of the 48x48 frame.
+      // each twin's portrait (the chosen one smiles), over a dark red glow, with the sprite
+      // you will actually play walking in front of it
+      const glow = c.createRadialGradient(cx, top + 62, 8, cx, top + 62, 66);
+      glow.addColorStop(0, i ? 'rgba(60,100,180,0.5)' : 'rgba(180,40,60,0.5)');
+      glow.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = glow;
+      c.globalAlpha = sel ? 1 : 0.4;
+      c.fillRect(cx - 60, top + 5, 120, 112);
+      c.globalAlpha = 1;
+      this.portrait(`${id}_${sel ? 'smile' : 'neutral'}`, cx - 54, top + 21, { lit: sel });
+      c.fillStyle = sel ? GOLD : '#6a4a2a';
+      c.fillRect(cx - 60, top + 117, 120, 1);
       const s = this.g.heroSheets[id];
       const a = sel ? s.anims.walk : s.anims.idle;
-      const f = a[Math.floor(this.t / (sel ? 6 : 20)) % a.length];
-      c.globalAlpha = sel ? 1 : 0.45;
-      c.drawImage(s.tex.image as HTMLCanvasElement, (f % s.cols) * s.cw + 4, Math.floor(f / s.cols) * s.ch + 6, 40, 40, cx - 60, top + 4, 120, 120);
+      const f = a[Math.floor(this.t / (sel ? 3.6 : 8)) % a.length];
+      c.globalAlpha = sel ? 1 : 0.6;
+      c.drawImage(s.tex.image as HTMLCanvasElement, (f % s.cols) * s.cw, Math.floor(f / s.cols) * s.ch, s.cw, s.ch, cx + 44 - s.ax, top + 117 - HERO_FEET, s.cw, s.ch);
       c.globalAlpha = 1;
       drawText(c, `${hero(id).name} ${hero(id).surname}`, cx, top + 126, sel ? GOLD : DIM, '#000', 'center');
       const sub = this.g.world === 'abbey' ? hero(id).title : `ILSABET'S ${hero(id).child}`;
@@ -1025,24 +1098,33 @@ export class UI {
     return lines;
   }
 
-  /** A dialogue portrait, mirrored to face left when `flip`, darkened when someone else is speaking. */
-  portrait(who: Line['who'], face: Face, x: number, y: number, flip: boolean, lit: boolean) {
-    const g = this.g, c = this.ctx, sh = g.sheets.portraits;
-    const key = who === 'hero' ? g.hunter.hero : who === 'mirror' ? `mirror_${g.hunter.hero}` : who;
-    const idx = sh.anims[`${key}_${face}`]?.[0] ?? sh.anims[`${key}_neutral`]?.[0];
-    if (idx === undefined) return;
-    const img = sh.tex.image as HTMLCanvasElement;
+  /**
+   * A dialogue portrait (96x96, see gfx/portrait_bank.ts), mirrored to face left when `flip`,
+   * darkened when someone else is speaking. It blinks now and then, and `talking` moves its
+   * mouth. False if it is still being painted.
+   */
+  portrait(key: string, x: number, y: number, o: { flip?: boolean; lit?: boolean; talking?: boolean; crop?: number } = {}): boolean {
+    const c = this.ctx, clock = this.g.frame + key.length * 37;
+    const wink = clock % 210 < 7 ? '_blink' : o.talking && clock % 12 < 6 ? '_talk' : '';
+    const img = (wink && portraitImage(key + wink)) || portraitImage(key);
+    if (!img) return false;
+    const h = o.crop ?? img.height;
     c.save();
-    if (!lit) c.filter = 'brightness(45%)';
-    c.translate(Math.round(x) + (flip ? sh.cw : 0), Math.round(y));
-    if (flip) c.scale(-1, 1);
-    c.drawImage(img, (idx % sh.cols) * sh.cw, Math.floor(idx / sh.cols) * sh.ch, sh.cw, sh.ch, 0, 0, sh.cw, sh.ch);
+    if (o.lit === false) c.filter = 'brightness(45%)';
+    c.translate(Math.round(x) + (o.flip ? img.width : 0), Math.round(y));
+    if (o.flip) c.scale(-1, 1);
+    c.drawImage(img, 0, 0, img.width, h, 0, 0, img.width, h);
     c.restore();
+    return true;
   }
 
+  /** How far each side's portrait has risen into place, 0..1, in the conversation it belongs to. */
+  private faceUp = [0, 0];
+  private lastTalk: unknown = null;
   drawTalk() {
     const g = this.g, c = this.ctx, T = g.talkState;
     if (!T) return;
+    if (T !== this.lastTalk) (this.lastTalk = T), (this.faceUp = [0, 0]);
     const line = T.lines[T.i], B = TALK_BOX;
     // who stands where: the hero on the left, whoever she is talking to on the right. Each
     // shows the face of their latest line so far (or of their first, before they've spoken).
@@ -1055,16 +1137,19 @@ export class UI {
       const l = faceOf(left);
       if (!l) continue;
       const lit = l === line;
-      this.portrait(l.who, l.face || 'neutral', left ? B.x + 6 : B.x + B.w - 70, B.y - 58 - (lit ? 2 : 0), !left, lit);
+      // (they rise into place from behind the box as they arrive)
+      const talking = lit && T.shown < g.text(line.text).length, side = left ? 0 : 1;
+      const up = this.faceUp[side], y = B.y - 93 - (lit ? 2 : 0) + Math.round((1 - up) ** 2 * 26);
+      if (this.portrait(g.faceKey(l.who, l.face || 'neutral'), left ? B.x - 1 : B.x + B.w - 95, y, { flip: !left, lit, talking })) this.faceUp[side] = Math.min(1, up + 0.12);
     }
     this.panel(B.x, B.y, B.w, B.h, 0.94);
     // the speaker's name plate, on their side of the box
     const left = SPEAKERS[line.who].side === 'left';
     const name = g.text(SPEAKERS[line.who].name), nw = textWidth(name) + 12;
-    const nx = left ? B.x + 76 : B.x + B.w - 76 - nw;
-    const ny = B.y - 9; // on the box's edge next to the portraits
-    this.panel(nx, ny, nw, 13, 1);
-    drawText(c, name, nx + 6, ny + 3, GOLD);
+    const nx = left ? B.x + 98 : B.x + B.w - 98 - nw;
+    const ny = B.y - 11; // on the box's edge next to the portraits
+    this.panel(nx, ny, nw, 15, 1);
+    drawText(c, name, nx + 6, ny + 4, GOLD);
     // the line so far
     const text = g.text(line.text).slice(0, Math.floor(T.shown));
     this.wrap(text, B.w - 20).slice(0, 4).forEach((l, i) => drawText(c, l, B.x + 10, B.y + 9 + i * 11, PALE));
@@ -1124,8 +1209,8 @@ export class UI {
     const x = 84, y = 14, w = VW - 96, hgt = VH - 28;
     c.fillStyle = 'rgba(0,0,0,0.55)';
     c.fillRect(0, 0, VW, VH);
-    this.portrait('pell', this.shopFace, 12, 40, false, true);
-    drawText(c, 'PELL', 44, 108, GOLD, '#000', 'center');
+    this.portrait(`pell_${this.shopFace}`, -6, 36);
+    drawText(c, 'PELL', 42, 136, GOLD, '#000', 'center');
     this.panel(x, y, w, hgt);
     drawText(c, "PELL'S STALL", x + 10, y + 10, GOLD);
     this.coin(x + w - 50, y + 13);
@@ -1241,9 +1326,13 @@ export class UI {
     // left: the hero, idling, with the switch button under her
     const lx = x + 8, lw = 92;
     this.card(lx, y + 8, lw, 90);
-    const s = g.sheets.hero, a = s.anims.idle;
-    const f = a[Math.floor(this.t / 20) % a.length];
-    c.drawImage(s.tex.image as HTMLCanvasElement, (f % s.cols) * s.cw + 4, Math.floor(f / s.cols) * s.ch + 6, 40, 40, lx + 6, y + 13, 80, 80);
+    c.save();
+    c.beginPath();
+    c.rect(lx + 1, y + 9, lw - 2, 88);
+    c.clip();
+    const low = h.hp / h.maxHp < 0.25; // hurt, it shows
+    this.portrait(`${h.hero}_${low ? 'sad' : 'neutral'}`, lx - 3, y + 9, { crop: 88 });
+    c.restore();
     drawText(c, g.text('{NAME} {SURNAME}'), lx + lw / 2, y + 103, GOLD, '#000', 'center');
     drawText(c, g.text('{TITLE}'), lx + lw / 2, y + 113, DIM, '#000', 'center');
     const sel = this.focus === 'panel';
@@ -1425,10 +1514,23 @@ export class UI {
     if (this.focus === 'panel' && list[this.sel]) drawText(c, ITEMS[list[this.sel]].desc.toUpperCase() + '  CONFIRM: USE', x + w / 2, y + 190, GOLD, '#000', 'center');
   }
 
+  /** The bestiary's pages: everything that lives somewhere in the loaded map, and anything already slain. */
+  private beasts() {
+    const here = new Set<string>();
+    for (const d of this.g.defs) {
+      if (d.boss) here.add(d.boss);
+      for (const e of d.ents) {
+        const base = Object.keys(ENEMY_LETTER).find((k) => ENEMY_LETTER[k] === e.t);
+        if (base) here.add(e.arg && ENEMY[e.arg] ? e.arg : base);
+      }
+    }
+    return Object.keys(ENEMY).filter((k) => here.has(k) || this.g.hunter.bestiary[k]);
+  }
+
   /** Enemy list on the left, details of the selected one on the right. Stats unlock after the first kill. */
   drawBestiary(x: number, y: number, w: number) {
     const c = this.ctx, g = this.g, h = g.hunter;
-    const kinds = Object.keys(ENEMY).filter((k) => !ENEMY[k].test);
+    const kinds = this.beasts();
     const found = kinds.filter((k) => h.bestiary[k]).length;
     drawText(c, 'BESTIARY', x + 10, y + 10, GOLD);
     drawText(c, `${found}/${kinds.length} RECORDED`, x + w - 10, y + 10, DIM, '#000', 'right');
@@ -1455,7 +1557,7 @@ export class UI {
     const sheet = g.enemySheet(k);
     if (seen && sheet) {
       const anim = sheet.anims[e.portrait] || [0];
-      this.drawFrame(sheet, anim[Math.floor(this.t / 10) % anim.length], dx + 3, y + 25, 80, 56);
+      this.drawFrame(sheet, anim, Math.floor(this.t / 10) % anim.length, dx + 3, y + 25, 80, 56);
     } else drawBigText(c, '?', dx + 43, y + 40, 3, '#4a3a50', '#000');
     // stats column
     const stats: [string, string][] = [
@@ -1487,16 +1589,35 @@ export class UI {
     wrapText(desc, Math.floor((w - 20) / 6)).slice(0, 3).forEach((line, i) => drawText(c, line, x + 10, y + 172 + i * 11, seen ? PALE : DIM));
   }
 
-  /** Draw one sprite-sheet frame centered in a box, scaled up by whole pixels when it fits. */
-  drawFrame(sheet: Sheet, idx: number, bx: number, by: number, bw: number, bh: number) {
-    const img = sheet.tex.image as HTMLCanvasElement;
-    const sx = (idx % sheet.cols) * sheet.cw, sy = Math.floor(idx / sheet.cols) * sheet.ch;
-    const s = Math.max(1, Math.floor(Math.min(bw / sheet.cw, bh / sheet.ch)));
-    // crop frames bigger than the box so they never spill out
-    const cw = Math.min(sheet.cw, bw / s), ch = Math.min(sheet.ch, bh / s);
-    const cx = sx + (sheet.cw - cw) / 2, cy = sy + (sheet.ch - ch) / 2;
-    this.ctx.drawImage(img, cx, cy, cw, ch, Math.round(bx + (bw - cw * s) / 2), Math.round(by + (bh - ch * s) / 2), cw * s, ch * s);
+  /**
+   * Draw one frame of an animation centered in a box, scaled up by whole pixels when it fits.
+   * What is measured is the part of the cell the animation really fills (bosses stand in big,
+   * mostly empty cells). Anything bigger than the box is shrunk to show all of it.
+   */
+  drawFrame(sheet: Sheet, anim: number[], i: number, bx: number, by: number, bw: number, bh: number) {
+    const img = sheet.tex.image as HTMLCanvasElement, c = this.ctx;
+    const cell = (idx: number) => [(idx % sheet.cols) * sheet.cw, Math.floor(idx / sheet.cols) * sheet.ch];
+    let b = this.filled.get(anim);
+    if (!b) {
+      b = { x0: sheet.cw, y0: sheet.ch, x1: 0, y1: 0 };
+      for (const idx of anim) {
+        const [sx, sy] = cell(idx), d = img.getContext('2d')!.getImageData(sx, sy, sheet.cw, sheet.ch).data;
+        for (let y = 0; y < sheet.ch; y++) for (let x = 0; x < sheet.cw; x++) if (d[(y * sheet.cw + x) * 4 + 3]) {
+          b.x0 = Math.min(b.x0, x), b.x1 = Math.max(b.x1, x + 1), b.y0 = Math.min(b.y0, y), b.y1 = Math.max(b.y1, y + 1);
+        }
+      }
+      this.filled.set(anim, b);
+    }
+    const w = b.x1 - b.x0, h = b.y1 - b.y0, fit = Math.min(bw / w, bh / h), s = fit >= 1 ? Math.floor(fit) : fit;
+    if (w <= 0) return;
+    const [sx, sy] = cell(anim[i]);
+    c.imageSmoothingEnabled = s < 1;
+    c.imageSmoothingQuality = 'high';
+    c.drawImage(img, sx + b.x0, sy + b.y0, w, h, Math.round(bx + (bw - w * s) / 2), Math.round(by + (bh - h * s) / 2), Math.round(w * s), Math.round(h * s));
+    c.imageSmoothingEnabled = false;
   }
+  /** The part of its cell each animation fills, once measured (see drawFrame). */
+  private filled = new Map<number[], { x0: number; y0: number; x1: number; y1: number }>();
 
   drawControls(x: number, y: number, w: number) {
     const c = this.ctx, inp = this.g.input;
@@ -1544,7 +1665,11 @@ export class UI {
     drawText(c, (hsel ? '> ' : '  ') + 'HUD STYLE', x + 10, y + 106, hsel ? PALE : DIM);
     drawText(c, `< ${hud.name} >`, x + 90, y + 106, hsel ? GOLD : DIM);
     drawText(c, hud.desc, x + 22, y + 118, '#5a4a60');
-    drawText(c, 'LEFT / RIGHT TO ADJUST', x + 10, y + 142, DIM);
+    const ssel = this.focus === 'panel' && this.sel === 4, shake = this.g.shakeScale;
+    drawText(c, (ssel ? '> ' : '  ') + 'SHAKE', x + 10, y + 138, ssel ? PALE : DIM);
+    drawText(c, `< ${shake === 1 ? 'FULL' : shake ? 'HALF' : 'OFF'} >`, x + 90, y + 138, ssel ? GOLD : DIM);
+    drawText(c, 'SCREEN SHAKE AND GAMEPAD RUMBLE', x + 22, y + 150, '#5a4a60');
+    drawText(c, 'LEFT / RIGHT TO ADJUST', x + 10, y + 174, DIM);
   }
 
   // ---------------------------------------------------------------- map

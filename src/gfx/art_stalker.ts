@@ -2,13 +2,14 @@
 // eyes, a mane of smoke and a long whip of a tail. Its own puppet (a quadruped, so not the
 // upright Rig): a spine between hips and chest, four legs of two bones, a neck, a jaw.
 import { SheetBuilder, PixelCanvas, hex } from './pixel';
-import { FormCanvas, ramp } from './form';
+import { FormCanvas, made, ramp, strand } from './form';
 import { Cell, Pose, V, DEG, keyed, bake, wave, pose, bust } from './puppet';
 
 export const STALKER_CELL: Cell = { w: 184, h: 116, ax: 92, ay: 104 };
 
-const SHADE = ramp('#030208', '#0a0616', '#150e28', '#241a40', '#3a2c5e', '#5a4a86');
-const BONE = ramp('#2e2838', '#665e68', '#a09888', '#d2cab0', '#f2ecd8');
+const SHADE = made('fur', '#030208', '#0a0616', '#130c26', '#20163a', '#322454', '#4e3e7c', '#7866b0');
+const HAZE = ramp('#120c24', '#241a44', '#3c2e6a', '#5e4c98', '#8a78c8');
+const BONE = made('bone', '#241a28', '#544852', '#8c7e70', '#c0b294', '#e6dabc', '#fff8e4');
 const EMBER = ramp('#8a1c08', '#f06010', '#ffc040', '#fff8c0');
 const MAW = ramp('#12040a', '#4a0c18', '#8a1a24');
 const RIM = hex('#6a58c0');
@@ -34,71 +35,126 @@ export function stalker(P: Pose, cell: Cell = STALKER_CELL, k = 1.5): { f: FormC
   const mid: V = [cell.ax + P.ox, cell.ay - (drop + 2.5) * k - P.air + P.oy];
   const chest: V = [mid[0] + c * half * k, mid[1] + s * half * k], hips: V = [mid[0] - c * half * k, mid[1] - s * half * k];
   const limb = (a: V, b: V, r0: number, r1: number, m = SHADE, flat = 1, tone?: (t: number) => number) => f.limb(a[0], a[1], b[0], b[1], r0 * k, r1 * k, m, flat, tone);
-  const leg = (root: V, a1: number, a2: number, thick: number) => {
-    const knee = at(root, a1, UP), foot = at(knee, a2, LO);
+  /** A lean hound's leg: a slab of muscle, a hock, a long wrist, a paw of hooked claws. */
+  const leg = (root: V, a1: number, a2: number, thick: number, hind: boolean) => {
+    const knee = at(root, a1, UP), foot = at(knee, a2, LO), mid = at(root, a1, UP * 0.4), calf = at(knee, a2, LO * 0.28);
+    f.shade(root, knee, (thick + 2.4) * k, -0.18);
     f.next();
-    limb(root, knee, thick, thick * 0.6);
-    limb(knee, foot, thick * 0.6, thick * 0.42);
-    const toe = at(foot, 8, 3.4);
+    limb(root, mid, thick * 1.05, thick * 1.12);
+    limb(mid, knee, thick * 1.12, thick * 0.5);
+    if (hind) limb(knee, at(knee, a2 - 180, 2), thick * 0.5, thick * 0.24); // the hock's point
+    limb(knee, calf, thick * 0.52, thick * 0.56);
+    limb(calf, foot, thick * 0.56, thick * 0.3);
+    f.groove(...at(root, a1 - 24, UP * 0.5), ...at(root, a1 - 8, UP * 0.95), 0.12); // a tendon standing out
+    f.groove(...at(root, a1 + 26, UP * 0.3), ...at(root, a1 + 8, UP * 0.9), -0.16);
+    f.next();
+    const toe = at(foot, 6, 3.2);
     limb(foot, toe, 1.5, 1.1);
-    for (let i = 0; i < 3; i++) f.stroke(toe[0] - i * 1.6 * k, toe[1] - 1, toe[0] - i * 1.6 * k + 2.2 * k, toe[1] + 1.4 * k, BONE, 0.85); // claws
+    for (let i = 0; i < 3; i++) {
+      const c: V = [toe[0] - (i * 1.7 - 0.8) * k, toe[1] + 0.2 * k];
+      limb(c, [c[0] + 1.2 * k, c[1] - 0.6 * k], 0.8, 0.5);
+      f.stroke(c[0] + 1.2 * k, c[1] - 0.6 * k, c[0] + 2.8 * k, c[1] + 1.6 * k, BONE, 0.85);
+    }
+  };
+  /** Smoke standing off a line of the body: licks of it curling away, thin at the tip, paler where they thin out. */
+  const smoke = (a: V, b: V, n: number, len: number, deg: number, seed: number) => {
+    for (let i = 0; i < n; i++) {
+      const u = i / (n - 1 || 1), r = ((i * 37 + seed * 13) % 10) / 10, root: V = [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+      const st = strand(root, deg + (r - 0.5) * 34 - P.sway * 34, 5, ((len * (0.6 + r * 0.7) * (0.75 + P.mane * 0.5)) / 5) * k, -30 - r * 30, 26, P.mane * 0.8 + r);
+      f.next();
+      for (let j = 0; j < 5; j++) f.limb(st[j][0], st[j][1], st[j + 1][0], st[j + 1][1], (1.9 - j * 0.34) * k, (1.56 - j * 0.34) * k, j > 2 ? HAZE : SHADE, 0.8, () => j * 0.06 - 0.12);
+    }
   };
   // far legs, dimmer
   f.bias = -0.14;
-  leg([hips[0] + 2 * k, hips[1]], P.bF1, P.bF2, 3.2);
-  leg([chest[0] + 2 * k, chest[1] + k], P.fF1, P.fF2, 2.6);
+  leg([hips[0] + 2 * k, hips[1]], P.bF1, P.bF2, 3.2, true);
+  leg([chest[0] + 2 * k, chest[1] + k], P.fF1, P.fF2, 2.7, false);
   f.bias = 0;
-  // the tail: three bones, each lagging the one before
+  // the tail: a whip of vertebrae with a barb on it, each length lagging the one before
+  let tp = at(hips, 180 + P.pitch, 4), ta = 196 + P.pitch + P.tail * 20;
   f.next();
-  let tp = at(hips, 180 + P.pitch, 3), ta = 200 + P.pitch + P.tail * 20;
-  for (let i = 0; i < 4; i++) {
-    const nx = at(tp, ta, 8);
-    limb(tp, nx, 1.6 - i * 0.34, 1.3 - i * 0.34);
-    tp = nx;
-    ta += -24 + P.tail * 26 + P.sway * 14 * (i + 1) * 0.4;
-  }
-  // trunk: a deep chest, a tucked waist, lean hips
-  f.next();
-  f.ball(hips[0], hips[1], 6.6 * k, 5.4 * k, SHADE, P.pitch * DEG);
-  limb(hips, chest, 4.4, 5.6);
-  f.ball(chest[0], chest[1] + k, 7.4 * k, 7 * k, SHADE, P.pitch * DEG);
-  for (let i = 0; i < 4; i++) f.groove(chest[0] - (2 + i * 2.6) * k, chest[1] - 3 * k, chest[0] - (3.4 + i * 2.6) * k, chest[1] + 5 * k, -0.16); // ribs
-  // the mane: smoke standing off the spine, blown back by the motion
   for (let i = 0; i < 9; i++) {
-    const u = i / 8, root: V = [hips[0] + (chest[0] - hips[0]) * (0.2 + u * 0.95), hips[1] + (chest[1] - hips[1]) * (0.2 + u * 0.95) - 4.6 * k];
-    const len = (3.5 + ((i * 7) % 5) + P.mane * 4) * (i > 5 ? 1.25 : 1);
-    const tip = at(root, -100 - P.sway * 32 - (i % 3) * 9 + Math.sin(P.mane * 6 + i) * 10, len);
+    const nx = at(tp, ta, 4);
+    limb(tp, nx, 2 - i * 0.17, 1.8 - i * 0.17);
+    if (i % 2) f.dot(...at(tp, ta + 90, 1.4), BONE, 0.6);
+    tp = nx;
+    ta += -11 + P.tail * 13 + P.sway * 6 * (i + 1) * 0.3;
+  }
+  f.next();
+  f.poly([at(tp, ta - 80, 1.8), at(tp, ta, 5), at(tp, ta + 80, 1.8), at(tp, ta + 180, 1)], BONE, 0.6);
+  // trunk: a deep chest, a waist tucked up to nothing, lean hips, the ribs and spine showing
+  f.next();
+  f.ball(hips[0], hips[1], 6.4 * k, 5.2 * k, SHADE, P.pitch * DEG);
+  const waist = at([(hips[0] * 1.3 + chest[0] * 0.7) / 2, (hips[1] * 1.3 + chest[1] * 0.7) / 2], P.pitch - 90, 1.6);
+  limb(hips, waist, 4.6, 3.4);
+  limb(waist, chest, 3.4, 5.8);
+  f.ball(chest[0], chest[1] + k, 7.6 * k, 7.4 * k, SHADE, (P.pitch + 24) * DEG);
+  for (let i = 0; i < 5; i++) {
+    const x = -5.5 + i * 2.5, a = at(at(chest, P.pitch, x - 3), P.pitch - 90, 3.4), b = at(at(chest, P.pitch, x - 5), P.pitch + 90, 5 - Math.abs(i - 3) * 0.4), m = at(at(chest, P.pitch, x - 2.8), P.pitch + 90, 1.4);
+    f.groove(...a, ...m, 0.15);
+    f.groove(...m, ...b, 0.13);
+    f.groove(a[0] + k, a[1], m[0] + k, m[1], -0.18);
+    f.groove(m[0] + k, m[1], b[0] + k, b[1], -0.18);
+  }
+  for (let i = 0; i < 9; i++) { // knuckles of the spine
+    const q = at([hips[0] + (chest[0] - hips[0]) * (i / 8), hips[1] + (chest[1] - hips[1]) * (i / 8)], P.pitch - 90, 4.6 - Math.sin((i / 8) * 3.14) * 0.8);
     f.next();
-    limb(root, tip, 1.5, 0.3, SHADE, 0.7, (t) => t * 0.3 - 0.1);
+    f.ball(q[0], q[1], 1.2 * k, 0.9 * k, i % 2 ? SHADE : BONE, P.pitch * DEG);
   }
   // near legs
-  leg([hips[0] - k, hips[1] + k], P.bN1, P.bN2, 3.6);
-  leg([chest[0] - 2 * k, chest[1] + 2 * k], P.fN1, P.fN2, 3);
-  // neck and head: the skull is a mask of old bone over the dark
-  f.next();
+  leg([hips[0] - k, hips[1] + k], P.bN1, P.bN2, 3.8, true);
+  leg([chest[0] - 2 * k, chest[1] + 2 * k], P.fN1, P.fN2, 3.2, false);
+  // the mane: smoke pouring off the shoulders and neck
   const nk = at(chest, P.neck + P.pitch, 9), ha = P.head + P.pitch;
-  limb([chest[0] + 2 * k, chest[1] - 3 * k], nk, 4.2, 2.8);
-  const snout = at(nk, ha, 11), jaw = at(at(nk, ha + 70, 2.4), ha + 12 + P.jaw * 34, 9.5);
+  smoke(at(hips, P.pitch - 70, 5), at(chest, P.pitch - 110, 6), 6, 6, -128 + P.pitch, 3);
   f.next();
-  limb(at(nk, ha + 70, 2.4), jaw, 2, 0.9, MAW, 0.8); // the lower jaw
-  if (P.jaw > 0.3) for (let i = 1; i < 4; i++) {
-    const q = at(at(nk, ha + 70, 2.4), ha + 12 + P.jaw * 34, i * 2.6);
-    f.stroke(q[0], q[1], q[0] + Math.sin(ha * DEG) * 2 * k, q[1] - Math.cos(ha * DEG) * 2 * k, BONE, 0.9);
+  limb([chest[0] + 2 * k, chest[1] - 3 * k], nk, 4.6, 3);
+  smoke(at(chest, P.pitch - 120, 5), at(nk, ha - 120, 3), 8, 11, -146 + P.pitch * 0.6, 7);
+  smoke(at(chest, P.pitch - 30, 5), at(nk, ha + 130, 3), 4, 6, 118 + P.pitch * 0.4, 5);
+  // the head: a wolf's long skull worn as a mask over the dark
+  const G = (u: number, v: number): V => [nk[0] + (Math.cos(ha * DEG) * u - Math.sin(ha * DEG) * v) * k, nk[1] + (Math.sin(ha * DEG) * u + Math.cos(ha * DEG) * v) * k];
+  const ja = (P.jaw * 32 * Math.PI) / 180, W = (u: number, v: number): V => G(-0.6 + Math.cos(ja) * u - Math.sin(ja) * v, 2.6 + Math.sin(ja) * u + Math.cos(ja) * v); // the jaw's own frame, hinged at the back
+  // far horn
+  f.bias = -0.16;
+  f.next();
+  f.tube(strand(G(-1, -3.4), ha - 138, 6, 2.2 * k, 60 - P.sway * 10), 1.4 * k, 0.25 * k, BONE);
+  f.bias = 0;
+  f.next();
+  if (P.jaw > 0.2) f.poly([G(0.6, 1), G(11, 1), W(10, 1), W(0, 1)], MAW, 0.35);
+  if (P.jaw > 0.4) f.tube([W(2, 0.2), W(5, -0.8), W(8.4, 0.6 - P.jaw)], 1 * k, 0.5 * k, MAW);
+  f.next();
+  f.tube([W(-1, -1), W(1.4, 1.2), W(6, 1.4), W(10, 0.4)], 1.7 * k, 0.9 * k, BONE);
+  for (let i = 0; i < 5; i++) f.stroke(...W(4 + i * 1.5, 0.6), ...W(4.3 + i * 1.5, -0.9 - (i === 4 ? 1.4 : 0)), BONE, 0.95);
+  f.next();
+  f.ball(...G(0, -0.4), 4.6 * k, 4 * k, BONE, ha * DEG);
+  limb(G(1, 0), G(6, 0.4), 3.4, 2.2, BONE);
+  limb(G(6, 0.4), G(11.4, 0.6), 2.2, 1.3, BONE);
+  f.groove(...G(3.4, -2.2), ...G(10.4, -0.9), 0.14); // the bridge
+  f.groove(...G(3, 1.6), ...G(10.6, 1.6), -0.2);
+  f.groove(...G(8.8, -0.5), ...G(10.4, 0), -0.4); // nostril
+  for (let i = 0; i < 6; i++) {
+    const long = i === 4 ? 3.6 : i === 5 ? 1.4 : 1.8;
+    const x = 4.4 + i * 1.3;
+    f.stroke(...G(x, 1.8), ...G(x + 0.3, 1.8 + long * 0.55), BONE, 1, i === 4 ? 1.6 : 1);
+    f.stroke(...G(x + 0.3, 1.8 + long * 0.55), ...G(x + 0.1, 1.8 + long), BONE, 0.8);
+  }
+  // near horn, ringed; a brow like a shelf; cracks; the eye burning a long way in
+  f.next();
+  const horn = strand(G(-1.4, -3), ha - 150, 7, 2.3 * k, 74 - P.sway * 14);
+  f.tube(horn, 1.7 * k, 0.25 * k, BONE);
+  for (let i = 1; i < 5; i++) f.groove(horn[i][0] - k, horn[i][1] - k, horn[i][0] + k, horn[i][1] + k, -0.22);
+  f.next();
+  f.poly([G(1, -2), G(5.6, -1.4), G(4.6, 1), G(2, 0.8)], MAW, 0.1);
+  f.dot(...G(3.2, -0.4), EMBER, 0.3 + P.eye * 0.7);
+  f.dot(...G(4.1, -0.3), EMBER, P.eye);
+  if (P.eye > 0.6) {
+    f.dot(...G(2.3, -0.6), EMBER, 0.2);
+    if (P.eye > 0.85) for (let i = 0; i < 3; i++) f.dot(...G(1 - i * 1.6, -1.4 - i * 0.7 - P.sway), EMBER, 0.6 - i * 0.25); // sparks streaming off it
   }
   f.next();
-  f.ball(nk[0], nk[1], 4.8 * k, 4.2 * k, BONE, ha * DEG);
-  limb(nk, snout, 3.6, 1.7, BONE);
-  for (let i = 1; i < 4; i++) {
-    const q = at(nk, ha + 14, 2.5 + i * 2.4);
-    f.stroke(q[0], q[1], q[0] - Math.sin(ha * DEG) * 2.4 * k, q[1] + Math.cos(ha * DEG) * 2.4 * k, BONE, 0.95); // fangs
-  }
-  // horns swept back, a cracked brow, the eye
-  for (const d of [0, 1]) limb(at(nk, ha - 120 - d * 20, 3), at(nk, ha - 160 - d * 12 - P.sway * 6, 12 - d * 3), 1.3, 0.3, BONE);
-  f.groove(...at(nk, ha - 60, 3.6), ...at(nk, ha - 20, 7), -0.3);
-  const eye = at(nk, ha - 26, 4.4);
-  f.disc(eye[0], eye[1], 1.5 * k, MAW, 0.1);
-  f.dot(eye[0], eye[1], EMBER, 0.3 + P.eye * 0.7);
-  f.dot(eye[0] + 1, eye[1], EMBER, P.eye);
+  limb(G(0.4, -2.8), G(5.6, -1.9), 1.2, 0.7, BONE);
+  f.stroke(...G(-3, -1.6), ...G(-1.6, 0.4), MAW, 0.2);
+  f.stroke(...G(-1.6, 0.4), ...G(-2, 2.4), MAW, 0.2);
   return { f, head: at(nk, ha, 3) };
 }
 
@@ -151,7 +207,7 @@ export function stalkerPortrait(angry: boolean): PixelCanvas {
 /** 40x56, anchored at the lantern's ring: `lit` (4 frames), `dark`. */
 export function buildLanternSheet(): SheetBuilder {
   const b = new SheetBuilder(40, 56, 20, 6);
-  const IRON = ramp('#0c0a12', '#22202c', '#403c4c', '#68647a');
+  const IRON = made('metal', '#0c0a12', '#22202c', '#403c4c', '#68647a');
   const lantern = (heat: number) => {
     const f = new FormCanvas(40, 56);
     f.ball(20, 6, 3.4, 3.4, IRON);

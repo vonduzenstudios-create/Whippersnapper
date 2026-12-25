@@ -2,6 +2,16 @@
 
 All of this lives in `src/game/player.ts` unless noted.
 
+## Attack feel (0.34.0)
+
+- One swing is `ATK_WIND` (5) + `ATK_STRIKE` (8) + `ATK_REC` (7) frames. The sound starts with the swing and cracks 95 ms in, on the frame the chain reaches full length and starts to hit (`ATK_WIND + 1`): change them together.
+- `Player.whipPose(t)` gives the chain's shape at any moment of a swing, whole frame or not; the smear (`drawSmear`) draws the last 3.5 frames of it.
+- A press while she can't swing is kept in `atkBuf`. Presses during a hit-stop are kept by `Input.remember()` / `recall()`. A swing that `landed` can go into the next one, or a jump, from `ATK_CHAIN` (14).
+- `combo` counts 0, 1, 2 while blows keep landing within `COMBO_WINDOW`; `finisher` is the third: longer stop, more knockback, same damage.
+- Every blow goes through `g.impact.blow({ weight, mat, crit })` (`game/impact.ts`): `FEEL` holds the numbers per weight, `MADE_OF` what each enemy is made of (add new enemies there; anything unlisted is flesh). `g.impact.clank()` is for a blow that's turned aside, `bossDown()` for a boss's last.
+- `Game.contact` is where the weapon touched and which way it was going. `Game.hitstop` freezes bodies only: sparks, the camera and damage numbers carry on. `Game.slowmo` runs one tick in three.
+- OPTIONS > SHAKE scales the camera shake, the knock and the rumble (`Game.shakeScale`).
+
 ## Run
 
 Hold RUN (RT, Left Shift) while moving: the hero runs at 1.5× walking speed (`RUN_MUL`). A run starts on the ground and carries into jumps, so running jumps go farther. Letting go of RUN or the direction drops back to a walk, and you can't run with the shield raised. (Before 0.10.0 this was a double tap.)

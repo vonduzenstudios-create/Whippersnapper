@@ -5,20 +5,20 @@
 // He can hold a weapon in his near fist (a pillar of ice, or a mammoth's tusk): the armed
 // animations are the same puppet with `club` set. Everything faces right.
 import { SheetBuilder, hex } from './pixel';
-import { FormCanvas, ramp, Ramp, V } from './form';
+import { FormCanvas, made, ramp, Ramp, V } from './form';
 import { hash2 } from '../core/util';
 
-export const RH_CELL = { w: 176, h: 144, ax: 88, ay: 140 };
+export const RH_CELL = { w: 204, h: 196, ax: 100, ay: 192 };
 const GY = RH_CELL.ay; // the ground row
 const DEG = Math.PI / 180, TAU = Math.PI * 2;
 
-const FUR = ramp('#3c4a70', '#62749a', '#8ea2c4', '#b8c6de', '#dde6f4', '#ffffff');
-const FACE = ramp('#121a34', '#22325c', '#3a548c', '#5c7cb4', '#88a8d8');
-const HORN = ramp('#1e1814', '#3e342a', '#6a5a48', '#988468', '#c8b690');
-const ICE = ramp('#2a5a8c', '#4e8cc4', '#84c4ee', '#bce8ff', '#f0fcff');
+const FUR = ramp('#2a3458', '#465680', '#6c80a8', '#98acce', '#c4d2e8', '#e6eef8', '#ffffff');
+const FACE = ramp('#0e1430', '#1c2a54', '#2e4680', '#4a6aa6', '#6e92c8', '#a0c0e8');
+const HORN = made('bone', '#1a1214', '#382a28', '#5e4a3e', '#8a7258', '#b89c78', '#e2cda4');
+const ICE = ramp('#1e4a80', '#3a78b4', '#68aee0', '#a4dcfa', '#d8f6ff', '#ffffff');
 const CLAW = ramp('#0c0e18', '#2a2e3c', '#565c70');
 const MAW = ramp('#16040a', '#4a0c16', '#8a1c24');
-const TUSK = ramp('#4a3c34', '#86745c', '#b8a888', '#e0d6b8', '#fbf6e4');
+const TUSK = made('bone', '#43342e', '#7c6850', '#b09c78', '#dccfae', '#fbf6e4');
 const EYE = ramp('#a02008', '#ff5a30', '#ffd080');
 const SNOW = ramp('#7088b0', '#a0b4d4', '#c8d6ea', '#e8f0fa', '#ffffff');
 const MEAT = ramp('#2a1018', '#5a1c26', '#8a3038', '#b85a58', '#d8948a');
@@ -63,64 +63,129 @@ function knee(hip: V, foot: V, l1: number, l2: number): V {
   return [hip[0] + Math.cos(base - a) * l1, hip[1] + Math.sin(base - a) * l1];
 }
 
+/** His face from the front and a little to the right: heavy brow, ember eyes, tusks up from the lower jaw. */
+const FACE_KEY: Record<string, [Ramp, number]> = {
+  '1': [FACE, 0.05], '2': [FACE, 0.22], '3': [FACE, 0.4], '4': [FACE, 0.58], '5': [FACE, 0.75], '6': [FACE, 0.95],
+  e: [EYE, 0.4], E: [EYE, 0.95], t: [TUSK, 0.95], T: [TUSK, 0.6], k: [MAW, 0.1], r: [MAW, 0.5], R: [MAW, 0.95],
+};
+const FACE_SHUT = [
+  '...344444444....',
+  '..34556445565...',
+  '.3456665566665..',
+  '.24555554555554.',
+  '2111111431111113',
+  '211EEe1541eEE112',
+  '2311ee3552ee1133',
+  '3433334665333443',
+  '3454431661345554',
+  '3455541111555555',
+  '3t55555555555t54',
+  '3tT111111111tT43',
+  '3tTttkttkttktT43',
+  '34T444444444T443',
+  '.33455566555443.',
+  '..334455554433..',
+];
+const FACE_ROAR = [
+  '...344444444....',
+  '..34556445565...',
+  '.3456665566665..',
+  '.24555554555554.',
+  '2111111431111113',
+  '211EEe1541eEE112',
+  '2311ee3552ee1133',
+  '3433314661333443',
+  '3454331111345554',
+  '3411tttktttt1144',
+  '31t1kkkkkkkk1t14',
+  '3ttkkkkkkkkkktt3',
+  '3tTkkrrRRrrkktT3',
+  '3tTkrRRRRRRrktT3',
+  '34Tt1rrrrrr1tT43',
+  '.345tttktttt543.',
+  '.33455566555443.',
+  '..334455554433..',
+];
+/** The angle from a to b on screen, in degrees. */
+const angleOf = (a: V, b: V) => Math.atan2(b[1] - a[1], b[0] - a[0]) / DEG;
+/** A ram's horn: from (x, y) on the skull it goes out and up, then curls right round on itself. */
+function curl(x: number, y: number, side: number): V[] {
+  const pts: V[] = [[x, y]];
+  let a = -70, p: V = [x, y];
+  for (let k = 0; k < 15; k++) {
+    p = [p[0] + side * Math.cos(a * DEG) * (4.4 - k * 0.13), p[1] + Math.sin(a * DEG) * (4.4 - k * 0.13)];
+    pts.push(p);
+    a += 17 + k * 1.2;
+  }
+  return pts;
+}
+
 /** Draw him in one pose. */
 export function rimehide(P: Pose, weapon: Weapon = ''): FormCanvas {
   const f = new FormCanvas(RH_CELL.w, RH_CELL.h);
-  if (P.clip !== undefined) f.clipY = P.clip;
+  f.clipY = P.clip ?? GY;
   const hip: V = [RH_CELL.ax + P.ox, GY - 44 + P.oy];
   const ln = P.lean * DEG, cl = Math.cos(ln), sl = Math.sin(ln);
   // body space (origin at the hips, x forward, y down) to the cell
   const B = (x: number, y: number): V => [hip[0] + x * cl - y * sl, hip[1] + x * sl + y * cl];
   const limb = (a: V, b: V, r0: number, r1: number, r: Ramp, flat = 1, tone?: (t: number) => number) => f.limb(a[0], a[1], b[0], b[1], r0, r1, r, flat, tone);
   const sway = P.sway;
-  /** Shaggy locks hanging off the line a-b. */
-  const shag = (a: V, b: V, n: number, len: number, lit: number, seed: number) => {
-    for (let k = 0; k < n; k++) {
-      const p = mixv(a, b, (k + 0.5) / n), l = len * (0.6 + hash2(k, seed) * 0.7);
-      const q = at(p, 90 + sway * 16 + (hash2(k, seed, 3) - 0.5) * 20, l);
-      f.stroke(p[0], p[1], q[0], q[1], FUR, lit + (k % 2 ? 0.1 : 0), 2);
-    }
+  /** A limb and the coat of fur over it. */
+  const furry = (a: V, b: V, r0: number, r1: number, seed: number, len = 7, fall = 0.55) => {
+    limb(a, b, r0, r1, FUR);
+    f.pelt(a, b, r0, r1, FUR, { len, fall, sway: -sway, seed });
   };
 
   const leg = (h: V, foot: V, dim: number, seed: number) => {
     const ft: V = [RH_CELL.ax + foot[0], GY - 5 - foot[1]];
     const kn = knee(h, ft, 23, 23);
+    if (dim > 0) f.shade([h[0], h[1] + 4], [kn[0] + 2, kn[1] + 3], 17, -0.22); // its shadow on the far leg
     f.next();
     f.bias = dim;
-    limb(h, kn, 12, 9, FUR);
-    limb(kn, ft, 9, 7, FUR);
-    shag(mixv(h, kn, 0.3), kn, 4, 7, 0.34 + dim, seed);
-    shag(kn, ft, 3, 6, 0.3 + dim, seed + 1);
-    // a broad foot with three black claws
+    // a broad blue foot first: three toes, three black claws. The coat of the shin hangs over it
+    for (let k = 0; k < 3; k++) {
+      f.next();
+      limb([ft[0] + 3 + k * 2, ft[1] + 1], [ft[0] + 9 + k * 3.5, ft[1] + 2.4], 4 - k * 0.3, 2.6, FACE);
+      limb([ft[0] + 11 + k * 3.5, ft[1] + 2], [ft[0] + 15 + k * 3.5, ft[1] + 4], 1.6, 0.4, CLAW);
+    }
     f.next();
-    f.ball(ft[0] + 5, ft[1] + 1, 11, 5, FUR);
-    for (let k = 0; k < 3; k++) f.stroke(ft[0] + 9 + k * 3, ft[1] + 1, ft[0] + 13 + k * 3, ft[1] + 4, CLAW, 0.5, 2);
+    limb([ft[0] - 5, ft[1] + 2], [ft[0] + 3, ft[1] + 1], 3.6, 4.4, FACE);
+    furry(kn, [ft[0], ft[1] - 4], 9.5, 6.5, seed + 1, 6, 0.8);
+    furry(h, kn, 12.5, 9.5, seed, 8, 0.7);
     f.bias = 0;
   };
   /** An arm from shoulder `sh`. Returns the fist's place; `fist(...)` draws it (after the weapon, so it grips it). */
   const arm = (sh: V, a: V, dim: number, seed: number) => {
     const el = at(sh, a[0], 25), hand = at(el, a[1], 24);
+    // the shadow it throws on the body behind it
+    if (!dim || dim > 0) {
+      f.shade([sh[0] - 2, sh[1] + 6], [el[0] + 1, el[1] + 3], 17, -0.3);
+      f.shade([el[0] + 1, el[1] + 3], [hand[0] + 2, hand[1] + 4], 15, -0.3);
+    }
     f.next();
     f.bias = dim;
-    limb(sh, el, 10.5, 8.5, FUR);
-    limb(el, hand, 8.5, 8, FUR);
-    shag(sh, el, 4, 7, 0.34 + dim, seed);
-    shag(el, hand, 4, 6, 0.3 + dim, seed + 1);
+    furry(el, hand, 8, 7, seed + 1, 8, 0.6);
+    f.next();
     // spurs of ice grown from the elbow
-    limb(el, at(el, a[0] + 150, 9), 3, 0.4, ICE);
-    limb(el, at(el, a[0] + 190, 6), 2.4, 0.4, ICE);
+    limb(el, at(el, a[0] + 140, 15), 3.4, 0.4, ICE);
+    limb(el, at(el, a[0] + 185, 12), 2.8, 0.4, ICE);
+    furry(sh, el, 11, 8.5, seed, 9, 0.5);
     f.bias = 0;
     return hand;
   };
   const fist = (hand: V, a: number, dim: number) => {
     f.next();
     f.bias = dim - 0.1;
-    f.ball(hand[0], hand[1], 9.5, 9, FUR);
-    f.bias = 0;
-    for (let k = -1; k <= 1; k++) {
-      const q = at(hand, a + k * 28, 9), tip = at(q, a + k * 28 + 40, 5);
-      f.stroke(q[0], q[1], tip[0], tip[1], CLAW, 0.5, 2);
+    // a bare blue hand: the palm, four thick fingers curling in, a black claw on each
+    f.ball(hand[0], hand[1], 7, 6.6, FACE);
+    for (let k = -1.5; k <= 1.5; k++) {
+      const kn = at(hand, a + k * 24, 7), q = at(kn, a + k * 18 + 26, 4.5), tip = at(q, a + k * 14 + 62, 4.5);
+      f.next();
+      limb(at(hand, a + k * 24, 4), kn, 2.6, 2.6, FACE);
+      limb(kn, q, 2.6, 2.1, FACE);
+      limb(q, tip, 1.5, 0.3, CLAW);
     }
+    f.bias = 0;
   };
 
   // ── far side first: the far arm and leg, dimmer
@@ -136,58 +201,55 @@ export function rimehide(P: Pose, weapon: Weapon = ''): FormCanvas {
   const hornAt = (pts: V[], dim: number) => {
     f.next();
     f.bias = dim;
-    for (let k = 0; k + 1 < pts.length; k++) limb(Hd(...pts[k]), Hd(...pts[k + 1]), 5.4 - k * 1.3, 4.1 - k * 1.3, HORN);
-    for (let k = 0; k < 6; k++) {
-      const i = Math.min(pts.length - 2, Math.floor(k / 2)), p = mixv(Hd(...pts[i]), Hd(...pts[i + 1]), (k % 2) * 0.5 + 0.2);
-      f.groove(p[0] - 3, p[1] - 3, p[0] + 3, p[1] + 3, -0.2);
+    f.tube(pts.map((p) => Hd(...p)), 5.6, 0.7, HORN);
+    // its rings, square across the curl
+    for (let k = 1; k + 2 < pts.length; k++) {
+      const p = Hd(...pts[k]), q = Hd(...pts[k + 1]), a = angleOf(p, q), w = 5.6 - (k / pts.length) * 4.6;
+      f.groove(...at(p, a + 90, w), ...at(p, a - 90, w), -0.24);
+      const m = mixv(p, q, 0.4);
+      f.groove(...at(m, a + 90, w), ...at(m, a - 90, w), 0.1);
     }
     f.bias = 0;
   };
-  hornAt([[2, -10], [10, -19], [19, -15], [20, -5]], -0.2);
+  hornAt(curl(3, -8, 1), -0.2);
 
   // ── torso: belly, a barrel chest, the hump of the shoulders
   f.next();
   { const c = B(0, -12); f.ball(c[0], c[1], 22, 20, FUR, ln); }
   { const c = B(4, -33); f.ball(c[0], c[1], 27, 23, FUR, ln); }
   { const c = B(-5, -45); f.ball(c[0], c[1], 21, 13, FUR, ln); }
-  // a paler chest, and rows of shag down the body
-  f.bias = 0.1;
-  { const c = B(14, -27); f.ball(c[0], c[1], 12, 15, FUR, ln, 0.7); }
+  f.bias = -0.05;
+  // the coat, longest at the belly, thinnest over the chest
+  f.pelt(B(0, -14), B(2, 2), 21, 16, FUR, { len: 13, fall: 0.8, sway: -sway, seed: 51, gap: 6 });
+  f.pelt(B(4, -44), B(2, -14), 24, 22, FUR, { len: 11, fall: 0.8, sway: -sway, seed: 52, gap: 6 });
   f.bias = 0;
-  shag(B(-20, -4), B(20, -2), 9, 10, 0.4, 51);
-  shag(B(-22, -22), B(24, -18), 9, 8, 0.5, 52);
-  shag(B(-24, -38), B(8, -34), 7, 7, 0.55, 53);
   // a ridge of ice across the shoulders
   f.next();
   for (let k = 0; k < 6; k++) {
-    const b0 = B(-22 + k * 6.5, -54 + Math.abs(k - 2) * 1.5), tip = at(b0, -100 - k * 6 + ln / DEG, 8 + (k % 2) * 5);
-    limb(b0, tip, 3.4, 0.4, ICE);
+    const b0 = B(-24 + k * 6.5, -52 + Math.abs(k - 2) * 1.5), tip = at(b0, -128 + k * 11 + ln / DEG, 12 + ((k * 7) % 5) * 2.4);
+    f.next();
+    limb(b0, tip, 4.2, 0.4, ICE);
+    f.groove(...b0, ...mixv(b0, tip, 0.8), k % 2 ? 0.24 : -0.2); // a facet
   }
+  // a mantle of the longest fur over the shoulders, the ice standing up out of it
+  f.pelt(B(-20, -48), B(12, -48), 8, 8, FUR, { len: 13, fall: 0.9, sway: -sway, seed: 54, gap: 5 });
 
   // ── head, sunk between the shoulders: fur, a bare blue face, a heavy jaw with tusks
   f.next();
-  f.ball(hc[0], hc[1], 14.5, 13.5, FUR, hr);
-  shag(Hd(-12, 4), Hd(4, 10), 5, 6, 0.4, 61);
+  f.ball(hc[0], hc[1], 14, 13, FUR, hr);
+  f.pelt(Hd(-6, -9), Hd(-6, 8), 10, 11, FUR, { len: 9, fall: 0.8, sway: -sway, seed: 61 });
+  // the beard, and over it the face: drawn by hand, mouth shut or roaring
+  f.pelt(Hd(5, 8 + P.jaw * 5), Hd(6, 13 + P.jaw * 6), 9, 6, FUR, { len: 8, fall: 0.9, sway: -sway, seed: 62 });
   f.next();
-  { const c = Hd(6, 1); f.ball(c[0], c[1], 9.5, 9.5, FACE, hr); }
-  const jy = 8 + P.jaw * 6;
-  if (P.jaw > 0.2) f.poly([Hd(0, 5), Hd(13, 5), Hd(13, jy), Hd(1, jy)], MAW, 0.5);
-  { const c = Hd(7, jy); f.ball(c[0], c[1], 8, 4, FACE, hr); }
-  f.groove(...Hd(1, -4), ...Hd(7, -2), -0.3); // the brow, drawn down
-  f.groove(...Hd(8, -2), ...Hd(14, -4), -0.3);
-  for (const ex of [3.5, 10.5]) {
-    f.stroke(...Hd(ex, -0.5), ...Hd(ex + 2, -0.5), EYE, 0.6, 2.4); // ember eyes under the brow
-    f.dot(...Hd(ex + 1.5, -0.5), EYE, 0.95);
-  }
-  f.dot(...Hd(9, 4), FACE, 0.05); // nostril
-  for (const x of [1.5, 12.5]) f.stroke(...Hd(x, jy - 1), ...Hd(x + 0.4, jy - 5.5), TUSK, 0.92, 2.2); // tusks from the lower jaw
-  if (P.jaw > 0.2) for (const x of [5, 8]) f.stroke(...Hd(x, 5), ...Hd(x, 7.5), TUSK, 0.85); // upper teeth
+  f.stamp(P.jaw > 0.35 ? FACE_ROAR : FACE_SHUT, FACE_KEY, ...Hd(7, 3), 7.5, 9, hr);
+  f.next();
+  f.pelt(Hd(-3, -11), Hd(13, -10), 3, 3, FUR, { len: 5, fall: 0.7, sway: -sway, seed: 63 }); // a fringe on the brow
 
-  hornAt([[-5, -9], [-15, -17], [-23, -8], [-18, 3]], 0);
+  hornAt(curl(-6, -8, -1), 0);
 
   // ── near leg, near arm, and whatever is in its fist
-  leg(B(-8, 0), P.footN, 0, 71);
-  const handN = arm(shN, P.armN, 0, 81);
+  leg(B(-8, 0), P.footN, 0.02, 71);
+  const handN = arm(shN, P.armN, 0.06, 81);
   if (weapon && P.club !== undefined) {
     f.next();
     const a = P.club;
@@ -295,7 +357,7 @@ const RIM = hex('#a8d8ff'); // cold light off the ice behind him
 export function buildRimehideSheet(): SheetBuilder {
   const b = new SheetBuilder(RH_CELL.w, RH_CELL.h, RH_CELL.ax, RH_CELL.ay);
   const run = (name: string, n: number, pose: (t: number) => Pose, wpn: Weapon, loop: boolean) =>
-    b.add(name, ...Array.from({ length: n }, (_, i) => rimehide(pose(loop ? i / n : i / (n - 1)), wpn).resolve({ rim: RIM, contour: 0.1 })));
+    b.add(name, ...Array.from({ length: n }, (_, i) => rimehide(pose(loop ? i / n : i / (n - 1)), wpn).resolve({ rim: RIM, contour: 0.16 })));
   const ONCE = ['lift', 'throw', 'slam', 'swipe', 'sweep'];
   for (const [name, n, pose] of ANIMS) run(name, n, pose, '', !ONCE.includes(name));
   // armed: his own weapon animations, and the rest of his poses with the weapon still in his fist
@@ -424,5 +486,26 @@ export function buildRimePropSheet(): SheetBuilder {
     for (let k = 0; k < 5; k++) f.groove(cx - 10 + k * 12, by - 88 + k * 3, cx - 4 + k * 12, by - 64 + k * 4, -0.12);
     f.groove(cx + 8, by - 90, cx + 14, by - 20, -0.18); // the seam of the skull
   }));
+  return b;
+}
+
+/**
+ * The Rimecrown's Old Rimehide (game/boss_yeti.ts): the same puppet, with the few poses that
+ * fight uses. Loops are as smooth as the trial's; `lift`, `squat`, `leap`, `guard` are held.
+ */
+export function buildYetiSheet(): SheetBuilder {
+  const b = new SheetBuilder(RH_CELL.w, RH_CELL.h, RH_CELL.ax, RH_CELL.ay);
+  const of = (name: string) => ANIMS.find((a) => a[0] === name)![2];
+  const run = (name: string, n: number, pose: (t: number) => Pose, loop = true) =>
+    b.add(name, ...Array.from({ length: n }, (_, i) => rimehide(pose(loop ? i / n : (i + 1) / n)).resolve({ rim: RIM, contour: 0.16 })));
+  run('idle', 6, of('idle'));
+  run('walk', 8, of('walk'));
+  run('lift', 1, (t) => ({ ...of('lift')(t), ball: undefined }), false);
+  run('throw', 1, of('throw'), false);
+  run('squat', 1, of('squat'));
+  run('leap', 1, of('leap'));
+  // one forearm of ice up before his face
+  run('guard', 1, () => ({ ...REST, oy: 4, lean: 2, armN: [30, -78], armF: [40, -60], head: 8, footN: [-16, 0], footF: [16, 0] }));
+  run('stuck', 4, of('stuck'));
   return b;
 }

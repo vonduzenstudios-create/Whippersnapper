@@ -16,7 +16,9 @@ Because `build` skips type checking, always run `typecheck` too.
 ## Debug hooks
 
 - `#abbey` starts NEW GAME + (the Drowned Abbey); `#abbey=<room id>` drops a test hero with every relic into that abbey room.
-- `npm run check:abbey` plays the whole abbey with a copy of the hero's physics (real tile collision; jumps, double jumps, swimming and the surface leap, glides, slides, a rough grapple-ring model) and prints what each new relic opens. `npm run check:abbey -- <room>` also prints the room with the reached standing spots. `DEBUG_SPOT=room,x,row[,dj+slide...]` lists where every move from one spot lands.
+- `#vael` starts NEW GAME; `#vael=<room id>` drops a test hero with every relic into that room. `#tour`, `#boss`, `#hub` and `#relics` use the old keep.
+- `npm run check:vael` (about a minute) plays the rebuilt keep the same way as the abbey below, and also reports traps: spots with no way back to the Mouth. Add a room id to print that room with the reached spots, or `-- --proofs` to replay the map without each relic (about three minutes). The code is `tools/check_map.ts` (the exploring) and `tools/hero_model.ts` (the physics).
+- `npm run check:abbey` plays the whole abbey with a copy of the hero's physics (real tile collision; jumps, double jumps, swimming and the surface leap, glides, slides, a rough grapple-ring model) and prints what each new relic opens. `npm run check:abbey -- <room>` also prints the room with the reached standing spots.
 
 - `window.game` is the live `Game` instance. Example: `game.hunter.grapple = true` gives the grapple.
 - Open the page with `#tour` to cycle the camera through every map cell (one every 3 seconds).

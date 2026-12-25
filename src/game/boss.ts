@@ -588,19 +588,15 @@ export class Wyrm extends Ent implements Boss {
     const head = this.hitSeg === -1;
     const tail = this.hitSeg === SEGS - 1;
     if (tail) {
-      g.audio.play('clink');
-      g.fx.burst(this.segs[SEGS - 1].x, this.segs[SEGS - 1].y, 'spark', 1);
+      g.impact.clank(this.segs[SEGS - 1].x, this.segs[SEGS - 1].y);
       return;
     }
     const real = head ? dmg : Math.max(1, Math.round(dmg * 0.3));
     this.hp -= real;
     this.flashT = 10;
     const px = head ? this.hx : this.segs[this.hitSeg].x, py = head ? this.hy : this.segs[this.hitSeg].y;
-    g.damageNumber(px, py - 16, real, crit ? '#ffe040' : head ? '#ffffff' : '#b0a890');
-    g.audio.play(head ? 'bossHit' : 'hit');
-    g.fx.burst(px, py, 'spark', 1, 4);
-    if (kind === 'whip') g.hitstop(head ? 5 : 2);
-    if (head) g.shake(2, 6);
+    g.damageNumber(px, py - 16, real, crit ? '#ffe040' : head ? '#ffffff' : '#b0a890', crit && head);
+    g.impact.blow({ weight: kind === 'dangle' ? 'tap' : !head || kind !== 'whip' ? 'light' : g.player.finisher ? 'heavy' : 'full', mat: 'bone', crit: crit && head }, head ? this : undefined);
     if (this.phase === 1 && this.hp <= this.maxHp / 2) {
       this.phase = 2;
       this.setPat('retreat'); // shriek and flee off screen, then 'ignite'
@@ -611,6 +607,7 @@ export class Wyrm extends Ent implements Boss {
       this.deathT = 0;
       this.hostile = false;
       this.whipTarget = false;
+      g.impact.bossDown(this.hx, this.hy);
       g.audio.play('roar');
       g.music.stop(1.5);
       for (const e of g.ents) if (e instanceof EnemyShot) e.dead = true;

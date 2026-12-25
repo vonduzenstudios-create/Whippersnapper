@@ -291,8 +291,7 @@ export class Gargoyle extends MiniBoss {
   onHit(g: Game, dmg: number, fromX: number, crit: boolean, kind: HitKind) {
     if (this.stone) {
       // granite: the chain rings off it
-      g.audio.play('clink');
-      g.fx.burst(this.x, this.y, 'spark', 2, 8);
+      g.impact.clank(g.contact.x, g.contact.y);
       return;
     }
     super.onHit(g, dmg, fromX, crit, kind);

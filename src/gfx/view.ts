@@ -151,11 +151,14 @@ export interface Sheet {
 }
 
 export function buildSheet(b: SheetBuilder): Sheet {
-  const cols = Math.min(16, b.frames.length);
+  const cols = Math.min(16, b.frames.length, Math.floor(4096 / b.cw)); // (4096: the widest texture every GPU takes)
   const rows = Math.ceil(b.frames.length / cols);
   const W = cols * b.cw, H = rows * b.ch;
   const big = new PixelCanvas(W, H);
-  b.frames.forEach((f, i) => big.blit(f, (i % cols) * b.cw, Math.floor(i / cols) * b.ch));
+  // cells never overlap, so each frame's rows are copied over whole
+  b.frames.forEach((f, i) => {
+    for (let y = 0; y < f.h; y++) big.data.set(f.data.subarray(y * f.w * 4, (y + 1) * f.w * 4), ((Math.floor(i / cols) * b.ch + y) * W + (i % cols) * b.cw) * 4);
+  });
   const tex = makeTexture(big);
   tex.userData.shared = true;
   return { tex, cw: b.cw, ch: b.ch, cols, rows, ax: b.ax, ay: b.ay, anims: b.anims, meta: b.meta, rate: b.rate, W, H };

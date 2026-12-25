@@ -7,31 +7,37 @@
 import { SCREEN_COLS as SC, SCREEN_ROWS as SR } from '../config';
 import ROOM_EDITS from './room_edits.json';
 import ABBEY_EDITS from './room_edits_abbey.json';
+import VAEL_EDITS from './room_edits_vael.json';
 import { buildExpansionRooms } from './rooms_expansion';
 import { buildLibraryRooms } from './rooms_library';
 import { buildDepthRooms } from './rooms_depths';
 import { buildAbbeyRooms } from './rooms_abbey';
+import { buildVaelRooms } from './vael';
 import { RB } from './rb';
 export { RB };
 
 /**
- * The game has two separate maps. 'ash' is the original game (Vael Keep). 'abbey' is
- * NEW GAME +: the Drowned Abbey, a new story on its own map (rooms_abbey.ts), with its own
- * save slot and its own editor file (room_edits_abbey.json).
+ * The game has three separate maps, each with its own save slot and its own editor file.
+ * 'vael' is NEW GAME: Vael Keep rebuilt around the Throat (world/vael/, room_edits_vael.json).
+ * 'ash' is the first Vael Keep, kept as THE OLD KEEP on the title menu (room_edits.json).
+ * 'abbey' is NEW GAME +: the Drowned Abbey, another story (rooms_abbey.ts, room_edits_abbey.json).
  */
-export type World = 'ash' | 'abbey';
-export const WORLDS: World[] = ['ash', 'abbey'];
+export type World = 'vael' | 'ash' | 'abbey';
+export const WORLDS: World[] = ['vael', 'ash', 'abbey'];
 
 export const THEMES = [
   'outdoor', 'courtyard', 'hall', 'stair', 'catacomb', 'flooded', 'shrine', 'chasm', 'lair', 'snow', 'ice',
   'garden', 'rooftop', 'belfry', 'aqueduct', 'library',
   'graveyard', 'deeps', 'temple', 'gaol', 'forge', 'crystal',
   'docks', 'cloister', 'seacave', // NEW GAME + (the Drowned Abbey)
+  'throat', 'theatre', 'clock', 'rampart', 'mire', 'glasshouse', 'observatory', 'chapel', // the rebuilt Vael Keep
 ] as const;
 export const ZONES = ['pass', 'castle', 'catacombs', 'lair', 'undervault', 'kennels', 'belfry', 'aqueduct', 'library',
   'lichyard', 'deeps', 'temple', 'gaol', 'forge', 'vault', 'heights', 'archive', 'lab',
   // NEW GAME + (the Drowned Abbey)
-  'strand', 'causeway', 'cloister', 'undercroft', 'scriptorium', 'belltower', 'gardens', 'seacaves', 'penance', 'saltworks', 'glasschoir'] as const;
+  'strand', 'causeway', 'cloister', 'undercroft', 'scriptorium', 'belltower', 'gardens', 'seacaves', 'penance', 'saltworks', 'glasschoir',
+  // the rebuilt Vael Keep (it shares pass, castle, catacombs, lichyard and library with the old one)
+  'throat', 'theatre', 'clock', 'rampart', 'mire', 'glasshouse', 'roofs', 'observatory', 'chapel', 'ossuary'] as const;
 /** Theme: the backdrop and tile art. */
 export type Theme = (typeof THEMES)[number];
 /** Zone: the music, map color and area banner. */
@@ -69,10 +75,26 @@ export const ZONE_INFO: Record<Zone, { name: string; color: string; music: strin
   penance: { name: "The Penitents' Gaol", color: '#5a4a4a', music: 'gaol' },
   saltworks: { name: 'The Saltworks', color: '#8a3a1a', music: 'forge' },
   glasschoir: { name: 'The Glass Choir', color: '#6a4a9a', music: 'vault' },
+  // the rebuilt Vael Keep
+  throat: { name: 'The Throat', color: '#5a4a7a', music: 'throat' },
+  theatre: { name: 'The Marrow Theatre', color: '#8a2a4a', music: 'theatre' },
+  clock: { name: 'The Clock Tower', color: '#8a6a2a', music: 'clock' },
+  rampart: { name: 'The East Ramparts', color: '#5a6a8a', music: 'rampart' },
+  mire: { name: 'The Mire', color: '#3a5a3a', music: 'mire' },
+  glasshouse: { name: 'The Glasshouse', color: '#2a7a4a', music: 'glasshouse' },
+  roofs: { name: 'The Gale Roofs', color: '#6a8aaa', music: 'roofs' },
+  observatory: { name: 'The Observatory', color: '#3a4aaa', music: 'observatory' },
+  chapel: { name: 'The Cinder Chapel', color: '#a04a1a', music: 'chapel' },
+  ossuary: { name: 'The Ossuary', color: '#7a1a1a', music: 'ossuary' },
 };
 
 /** Set once the avalanche has buried the mountain pass. While unset, `chase` rooms have an avalanche. */
 export const CHASE_FLAG = 'pass_buried';
+
+/** Are a room's gates open, with these flags set? (gateFlag may name several, joined by '+'.) */
+export function gatesOpen(d: { gateFlag?: string }, flags: string[]) {
+  return !!d.gateFlag && d.gateFlag.split('+').every((f) => flags.includes(f));
+}
 
 export interface EntDef {
   x: number;
@@ -94,7 +116,14 @@ export interface RoomDef {
   save?: boolean;
   /** Boss id (a BOSSES key in game/bosses.ts). Items ('i') in a boss room only appear once it is beaten. */
   boss?: string;
-  /** Gate tiles ('G') in this room open once this Hunter flag is set. */
+  /**
+   * A boss room whose side walls are thicker than one tile: the first and last open columns
+   * of the arena. The fight walls the doorways up here instead of on the room's outer edge.
+   */
+  arena?: [number, number];
+  /** How much more health the boss has here than usual (the Wyrm is the rebuilt keep's last fight). */
+  bossPower?: number;
+  /** Gate tiles ('G') in this room open once this Hunter flag is set ('a+b' = once both are). */
   gateFlag?: string;
   /** The room's water drains away once this Hunter flag is set. */
   drainFlag?: string;
@@ -182,7 +211,7 @@ export function buildRooms(world: World = 'ash'): RoomDef[] {
 }
 /** The editor's saved changes for a world (each world has its own file). */
 export function worldEdits(world: World): RoomEdits {
-  return (world === 'abbey' ? ABBEY_EDITS : ROOM_EDITS) as unknown as RoomEdits;
+  return { vael: VAEL_EDITS, ash: ROOM_EDITS, abbey: ABBEY_EDITS }[world] as unknown as RoomEdits;
 }
 
 const sizeMatches = (tiles: string[], w: number, h: number) => tiles.length === h * SR && tiles.every((r) => r.length === w * SC);
@@ -242,6 +271,7 @@ export function resizeRoom(d: RoomDef, gx: number, gy: number, w: number, h: num
 /** The rooms of a world exactly as written in code, without editor changes. */
 export function buildBaseRooms(world: World = 'ash'): RoomDef[] {
   if (world === 'abbey') return buildAbbeyRooms();
+  if (world === 'vael') return buildVaelRooms();
   const R: RoomDef[] = [];
 
   // 1 ── Drawbridge (outdoor; the title screen shows this room, so it stays first)

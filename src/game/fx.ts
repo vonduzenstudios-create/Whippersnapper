@@ -43,6 +43,8 @@ export class FX {
     const sheet = this.sheets[o.sheet || 'fx'];
     const frames = sheet.anims[name];
     if (!frames) return;
+    // an effect drawn with in-betweens plays them faster, so it lasts as long as it always did
+    const rate = sheet.rate?.[name] || 1;
     for (let i = 0; i < n; i++) {
       let s = this.pool.pop();
       if (!s || s.sheet !== sheet) {
@@ -67,9 +69,9 @@ export class FX {
         vy: (o.vy ?? 0) + Math.sin(a) * sp * rand(0.4, 1),
         grav: o.grav ?? 0,
         t: 0,
-        life: o.life ?? frames.length * Math.round(60 / (o.fps ?? 15)),
+        life: o.life ?? (frames.length / rate) * Math.round(60 / (o.fps ?? 15)),
         frames,
-        fps: o.fps ?? 15,
+        fps: (o.fps ?? 15) * rate,
         rot: o.rot ?? 0,
         fade: o.fade ?? false,
         drag: o.drag ?? 1,

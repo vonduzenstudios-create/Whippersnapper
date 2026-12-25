@@ -6,7 +6,7 @@ import { moveBody } from '../world/room';
 import { ITEMS, ENEMY, dropChance } from './data';
 import { TILE } from '../config';
 import { overlap, rand } from '../core/util';
-import { HINTS, LORE, RELIC_TEXT } from './story';
+import { HINTS, LORE, RELIC_TEXT, SCENES } from './story';
 
 // ---------------------------------------------------------------- candle
 export class Candle extends Ent {
@@ -28,8 +28,13 @@ export class Candle extends Ent {
   onHit(g: Game) {
     this.dead = true;
     g.audio.play('candle');
-    g.fx.burst(this.x, this.y - 6, 'burst', 1);
-    g.fx.burst(this.x, this.y - 6, 'ember', 5, 2, { speed: 1.5, grav: 0.05, life: 30 });
+    // the glass bursts and the flame goes out with a last puff of sparks
+    const fx = g.impact.fx, a = Math.atan2(g.contact.dy, g.contact.dx);
+    g.impact.landed = true;
+    fx.star(this.x, this.y - 6, 20, [1, 0.7, 0.3], 8);
+    fx.sparks(this.x, this.y - 6, 12, a - 0.4, 0.9, 4, [1, 0.6, 0.2], 0.05);
+    fx.chips(this.x, this.y - 6, 7, a - 0.5, 0.9, 3.2, [[0.95, 0.9, 0.75], [0.7, 0.55, 0.25]]);
+    g.knock(g.contact.dx, g.contact.dy);
     const r = Math.random() * 100 - g.hunter.lck * 0.3;
     const drop = r < 4 ? 'potion' : r < 9 ? 'meat' : r < 22 ? 'heartB' : r < 34 ? 'gold' : 'heartS';
     const p = new Pickup(g, this.x, this.y - 6, drop, '', true);
@@ -51,6 +56,7 @@ export class Pickup extends Ent {
   beam: THREE.Mesh | null = null;
   /** How many coins a 'gold' pickup is worth. */
   amount = 1;
+  frames: number[];
   constructor(g: Game, x: number, y: number, public kind: string, public key = '', dropped = false) {
     super();
     this.x = x;
@@ -61,7 +67,8 @@ export class Pickup extends Ent {
     if (!dropped) this.vy = 0;
     const frame = ITEMS[kind] ? ITEMS[kind].icon : kind;
     this.sprite = new Sprite(g.sheets.items, g.view.sprites, 9);
-    this.sprite.setFrame(g.sheets.items.anims[frame][0]);
+    this.frames = g.sheets.items.anims[frame];
+    this.sprite.setFrame(this.frames[0]);
     if (kind === 'heartS') this.vy = -1.5;
   }
   /** Mark this pickup as a boss reward: a pulsing column of light, rising sparkles and a HUD arrow. */
@@ -127,6 +134,7 @@ export class Pickup extends Ent {
     if (this.sinkTo !== undefined && this.y < this.sinkTo) this.y = Math.min(this.sinkTo, this.y + 0.8);
     if (this.t > this.life) this.dead = true;
     const bob = placed ? Math.sin(this.t * 0.08) * 1.5 : 0;
+    this.sprite!.setFrame(this.frames[Math.floor(this.t / 7) % this.frames.length]); // hearts beat, coins turn
     this.sprite!.place(this.x, this.y + bob);
     this.sprite!.visible = !(this.life - this.t < 120 && Math.floor(this.t / 4) % 2 === 0);
     if (placed && ITEMS[this.kind]) this.sprite!.glow = 0.25 + Math.sin(this.t * 0.1) * 0.25;
@@ -582,7 +590,7 @@ function dropGold(g: Game, kind: string, x: number, y: number) {
   const amount = Math.max(1, Math.round((ENEMY[kind]?.xp || 4) * (0.5 + Math.random() * 0.5)));
   const p = new Pickup(g, x + rand(-4, 4), y, 'gold', '', true);
   p.amount = amount;
-  if (amount > 10) p.sprite!.setFrame(g.sheets.items.anims.goldPile[0]);
+  if (amount > 10) p.frames = g.sheets.items.anims.goldPile;
   p.vx = rand(-0.6, 0.6);
   g.spawn(p);
 }
@@ -614,7 +622,7 @@ export class Lever extends Ent {
     this.pulled = true;
     this.whipTarget = false;
     g.audio.play('lever');
-    g.fx.burst(this.x, this.y - 4, 'spark', 1, 2);
+    g.impact.clank(this.x, this.y - 4, true);
     g.shake(2, 10);
     g.setFlag(this.flag);
   }
@@ -672,6 +680,9 @@ export class ShieldDrop extends Ent {
 
 // ---------------------------------------------------------------- the hexed whip
 
+/** The picture of the whip she carries. */
+const whipIcon = (g: Game) => g.sheets.items.anims[ITEMS[g.hunter.equip.whip]?.icon || 'whip'][0];
+
 /** Something holding the hero's whip away from her: it settles up when she leaves the room. */
 export interface WhipHolder extends Ent {
   leaveRoom(g: Game): void;
@@ -719,7 +730,7 @@ export class WhipBubble extends Ent implements WhipHolder {
     this.hw = this.hh = 10;
     this.vx = dir * 1.4;
     this.whip = new Sprite(g.sheets.items, g.view.sprites, 13);
-    this.whip.setFrame(g.sheets.items.anims.whip[0]);
+    this.whip.setFrame(whipIcon(g));
     this.sprite = new Sprite(g.sheets.relicfx, g.view.sprites, 14);
     this.sprite.glow = 0.3;
   }
@@ -786,7 +797,7 @@ export class WhipReturn extends Ent implements WhipHolder {
     this.x = x;
     this.y = y;
     this.sprite = new Sprite(g.sheets.items, g.view.sprites, 13);
-    this.sprite.setFrame(g.sheets.items.anims.whip[0]);
+    this.sprite.setFrame(whipIcon(g));
     this.sprite.glow = 0.5;
   }
   update(g: Game) {
@@ -834,7 +845,7 @@ export class WhipDrop extends Ent {
       g.hunter.lostWhip = { room: g.room.def.id, x: fx, y: fy - 4 };
     }
     this.sprite = new Sprite(g.sheets.items, g.view.sprites, 9);
-    this.sprite.setFrame(g.sheets.items.anims.whip[0]);
+    this.sprite.setFrame(whipIcon(g));
   }
   floorY = 0;
   update(g: Game) {
@@ -879,6 +890,7 @@ export class Merchant extends Ent {
     this.hw = 8;
     this.hh = 16;
     this.y = bottom - 20;
+    g.wantFaces([{ who: 'pell', face: 'smile', text: '' }, ...SCENES.pell_meet]);
     this.sprite = new Sprite(g.sheets.pell, g.view.sprites, 9);
   }
   update(g: Game) {

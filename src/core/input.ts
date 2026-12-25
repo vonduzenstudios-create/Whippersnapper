@@ -62,6 +62,7 @@ export class Input {
   bindPad: Record<Action, number[]>;
   held = {} as Record<Action, boolean>;
   prev = {} as Record<Action, boolean>;
+  private kept = new Set<Action>();
   padPrev: boolean[] = [];
   padNow: boolean[] = [];
   padConnected = false;
@@ -230,12 +231,35 @@ export class Input {
     }
     return this.bindKeys[a].length ? keyLabel(this.bindKeys[a][0]) : '?';
   }
+  /**
+   * The world is holding its breath (a hit-stop): remember what was pressed, and give it back
+   * with recall() on the first moving frame, so no press is ever swallowed by a good hit.
+   */
+  remember() {
+    for (const a of ACTIONS) if (this.pressed(a)) this.kept.add(a);
+  }
+  recall() {
+    for (const a of this.kept) {
+      this.held[a] = true;
+      this.prev[a] = false;
+    }
+    this.kept.clear();
+  }
+  /** Shake the gamepad (0..1), if there is one that can. */
+  rumble(strength: number, ms: number) {
+    if (strength <= 0) return;
+    for (const p of navigator.getGamepads?.() ?? []) {
+      const motor = (p as any)?.vibrationActuator;
+      if (p?.connected) motor?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: strength, weakMagnitude: Math.min(1, strength * 1.3) })?.catch?.(() => {});
+    }
+  }
   /** Use up this tick's press of one action, so later checks of pressed(a) see nothing. */
   consume(a: Action) {
     this.prev[a] = this.held[a];
   }
   /** Forget the current presses (e.g. when closing a menu) so they don't leak into gameplay. */
   flush() {
+    this.kept.clear();
     for (const a of ACTIONS) this.prev[a] = this.held[a];
   }
 }

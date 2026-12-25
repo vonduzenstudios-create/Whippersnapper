@@ -7,6 +7,7 @@ import { Sprite, Sheet } from '../gfx/view';
 import { Ent, HitKind, Boss, DmgType } from './ent';
 import type { Game } from './game';
 import { ENEMY } from './data';
+import { madeOf } from './impact';
 import { EnemyShot, Rockfall } from './objects';
 import { Shockwave } from './enemies_expansion';
 import { rand, Box, overlap } from '../core/util';
@@ -192,8 +193,7 @@ export abstract class BossBase extends Ent implements Boss {
   clank(g: Game, x: number, y: number) {
     if (g.frame - this.clankT < 10) return;
     this.clankT = g.frame;
-    g.audio.play('clink');
-    g.fx.burst(x, y, 'spark', 2, 8);
+    g.impact.clank(x, y);
   }
   /**
    * A blow that counts: it takes `amount` HP (a quarter of a segment by default). Returns true
@@ -205,11 +205,13 @@ export abstract class BossBase extends Ent implements Boss {
     this.hp -= amount;
     this.windowDmg += amount;
     this.flashT = 8;
-    g.damageNumber(x, y - 16, Math.round(amount), '#ffe040');
-    g.audio.play('bossHit');
-    g.fx.burst(x, y, 'spark', 3, 8);
-    if (kind === 'whip') g.hitstop(4);
+    g.damageNumber(x, y - 16, Math.round(amount), '#ffe040', true);
+    // a blow into the opening is always a heavy one; the one that closes it rings out
+    const mat = madeOf(this.id), last = this.hp <= 0 || this.windowDmg >= SEG;
+    g.audio.play('bossHit', 1, { gain: 0.6 });
+    g.impact.blow({ weight: kind === 'whip' ? 'heavy' : kind === 'dangle' || kind === 'holy' ? 'tap' : 'light', mat, crit: last, x, y }, this);
     if (this.hp <= 0) {
+      g.impact.bossDown(x, y);
       this.startDying(g);
       return true;
     }
@@ -227,8 +229,7 @@ export abstract class BossBase extends Ent implements Boss {
     this.hp -= amount;
     this.flashT = 4;
     g.damageNumber(x, y - 16, Math.round(amount), '#b0b0b0');
-    g.audio.play('clink');
-    g.fx.burst(x, y, 'spark', 1, 6);
+    g.impact.blow({ weight: 'light', mat: madeOf(this.id), x, y }, this);
   }
   /** One of its blows lands in `box`: the hero takes it if she's there. Returns true if it hit her. */
   smite(g: Game, box: Box, type: DmgType = 'melee', dmg = this.atk) {

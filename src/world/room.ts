@@ -17,6 +17,8 @@ export class Room {
   oy: number;
   water: { x: number; y: number; w: number; h: number } | null = null;
   gateClosed = false;
+  /** The hero's Ashglass Ward is up: ashfire ('F') lets her through (Game.updatePlay sets it). */
+  fireOpen = false;
   /** Where the snow-seal tiles ('N') go, so unseal() can clear them and seal() bring them back. */
   private sealTiles: [number, number][] = [];
   /**
@@ -63,7 +65,7 @@ export class Room {
   }
   solidAt(tx: number, ty: number) {
     const c = this.tile(tx, ty);
-    return c === '#' || c === 'B' || c === 'H' || c === 'G' || c === 'N';
+    return c === '#' || c === 'B' || c === 'H' || c === 'G' || c === 'N' || (c === 'F' && !this.fireOpen);
   }
   /**
    * Tiles you can stand on but pass through from below and from the sides: one-way ledges,

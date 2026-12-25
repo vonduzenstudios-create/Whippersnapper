@@ -14,7 +14,7 @@
 //   6      clear all enemies
 //   7-9    toggle the Duskwing Shroud / Undertow Pearl / Ashglass Ward
 //   0      refill HP and hearts
-import { RB, RoomDef } from '../world/rooms';
+import { RB, RoomDef, buildRooms } from '../world/rooms';
 import type { Game } from './game';
 import { Hunter } from './stats';
 import { Enemy } from './enemies';
@@ -177,6 +177,14 @@ function startBossTest(g: Game, id: string) {
     def = trial();
     g.defs.push(def);
     g.rebuildGrid();
+  }
+  if (!def) {
+    // a boss of the old keep: bring its rooms in from that map, parked far off this one
+    const old = buildRooms('ash');
+    const want = [id, ...old.filter((d) => d.boss === id && d.warp).map((d) => d.warp!.to)];
+    for (const d of old.filter((d) => d.boss === id || want.includes(d.id))) g.defs.push({ ...d, gx: d.gx + 200, gy: d.gy + 200 });
+    g.rebuildGrid();
+    def = g.defs.find((d) => d.boss === id);
   }
   def = def || g.defs.find((d) => d.boss === 'wyrm')!;
   const at = def.ents.find((e) => e.t === 'P');

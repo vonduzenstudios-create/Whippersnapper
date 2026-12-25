@@ -15,16 +15,33 @@ src/
   gfx/art_hunter.ts the twins as form-shaded puppets: one skeleton and set of poses, a `Look` each (Anzel's coat and short hair, Vesna's skirt, thigh boots and ponytail)
   gfx/art_hound.ts  Gnarlfang (flayed and cinder forms) as a form-shaded puppet: a Pose, IK legs, looping animations. Preview on /bosses.html
   gfx/form.ts       FormCanvas: form shading for big sprites (volumes, material ramps, contact shadows, rim light, tinted outline)
+  gfx/fire.ts       flames and glowing cracks for form-shaded figures (Gnarlfang's cinder form, the Colossus knight)
   gfx/art_wyrm.ts   the Ossuary Wyrm: skull and vertebrae drawn once per heading (32), so the boss never rotates a sprite. Sheets `wyrm` and `wyrmBody`
   gfx/art_bellmother.ts the Bell-Mother as a jointed puppet: a skeleton, a Pose, and animations that are poses computed from a clock
-  gfx/art_items.ts  item icons (incl. gold, gold pile, soul shard), candles/torch/save altar, fx sheet (incl. feather, rock, shockwave, hook, hex, ice slick, icicle), fire sheet, relicfx sheet (glide wings, shield bubble, ice block), ring sheet (bell toll)
-  gfx/art_portraits.ts  dialogue portraits (64x64 anime busts, `<speaker>_<face>`: vesna, anzel, pell, bellmother, wyrm, hound) and Pell's world sprite
+  gfx/art_items.ts  item icons, pickups, candle/torch/save altar/lever/sign sheet (re-exports art_effects.ts)
+  gfx/art_effects.ts  fx sheet (sparks, smoke, thrown things, ice), fire sheet, relicfx sheet (glide wings, bubbles, raised shields, ice block), ring sheet (bell toll)
+  gfx/item_kit.ts   materials and shapes shared by those two (hoop, gem, flame)
+  gfx/painter.ts    Painter: smooth shapes on a grid 4x finer than the sprite, for portraits, items and effects
+  gfx/art_portraits.ts  which portraits exist (96x96, `<speaker>_<face>[_blink|_talk]`) and Pell's world sprite; drawn in portraits_twins.ts, portraits_cast.ts and portraits_beasts.ts with the face kit in face.ts
+  gfx/portrait_bank.ts  paints portraits on demand in a web worker (portrait_worker.ts) and keeps them
   gfx/tiles.ts      paints a whole room's tile layer into one canvas (bricks, edges, moss, spikes, ledges)
   gfx/backdrops.ts  per-theme three.js backdrops: geometry, Lambert lighting, shaders, fog, motes
+  gfx/backdrops_vael.ts  the rebuilt keep's eight backdrops
+  gfx/stonework.ts  the masonry faces tiles.ts paints walls with (ashlar, rubble, panel, plate)
+  world/vael/       the rebuilt keep: areas, kit, links (see level-design.md)
+  game/story_vael.ts  its signs and lore stones
+  game/vael_props.ts  way mirrors (fast travel) and ashfire
   gfx/font.ts       5x7 bitmap font drawn on the HUD canvas
   gfx/view.ts       renderer, camera, sprite ShaderMaterial, Sheet/Sprite classes
-  audio/audio.ts    AudioEngine: buses, generated reverb, noise, every SFX recipe (SFX table)
-  audio/music.ts    step sequencer, instruments (harpsi/organ/bass/guitar/choir/bell/drums), songs
+  audio/audio.ts    AudioEngine: buses, echo per kind of place, limiter, ducking, playing an effect
+  audio/music.ts    Music: plays a song from its painted notes, cross-fades, intensity layers
+  audio/dsp.ts      Clip: the synthesis kit (oscillators, filtered noise, modal and plucked strings, drive, echo)
+  audio/sfx.ts      the SFX table: every effect's recipe, loudness, number of takes, echo
+  audio/instruments.ts  INSTRUMENTS and DRUMS: how one note of each is painted
+  audio/score.ts    Score: the little language songs are written in; audio/songs.ts: the SONGS table
+  audio/songs_vael.ts  the rebuilt Vael Keep's ten area songs; audio/band.ts: the rock band both files share
+  audio/mix.ts      SONG_LEVEL, and which zones echo as hall / cave / open / room (SPACE_OF)
+  audio/bank.ts     Bank: paints sounds in web workers (worker.ts, paint.ts) and keeps them
   world/rooms.ts    prelude and castle rooms, built in code with the RB builder; THEMES, ZONES, ZONE_INFO (banner/map color/song)
   world/rooms_expansion.ts  the 26 rooms beyond the Wyrm (Undervault, Kennels, Belfry, Aqueduct, Rampart Walk)
   world/rooms_library.ts  the 12 rooms of the Ashen Library (through the Rookery's west door)
@@ -47,6 +64,8 @@ src/
   game/bellmother.ts  the Bell-Mother (Great Belfry boss)
   game/objects.ts   Candle, Pickup, RingAnchor, Altar, Sign (signposts + lore stones), HolyFlask/HolyFire, CrossProj, KnifeProj, EnemyShot, ShieldDrop, WhipBubble/WhipReturn/WhipDrop (the hexed whip), Lever, Merchant
   game/fx.ts        pooled sprite particles
+  game/impact.ts    Impact: what every blow feels like (hit-stop, camera knock, debris, sounds, rumble); what each enemy is made of
+  gfx/impact_fx.ts  the light and debris of a blow: sparks, chips, rings, the whip's smear, enemies burning away
   game/stats.ts     Hunter (persistent stats/inventory/flags, save/load)
   game/data.ts      ITEMS, ENEMY stat table (+ enemy_edits.json), ENEMY_TUNING behavior knobs, SUB_COST, xpForLevel
   game/enemy_edits.json  enemy-editor changes and variants, applied on top of the code enemies
@@ -132,9 +151,11 @@ World flags in use: `crypt_drained` (Flooded Crypt lever), `pass_buried` (the av
 ## Audio
 
 - Audio starts on the first key press or click, because browsers block audio until then.
-- Music is scheduled 200 ms ahead on a 40 ms interval.
-- Songs are written as one token per 16th note (`-` holds, `.` rests).
-- New sounds: add a recipe to the `SFX` table in `audio/audio.ts`. New instruments or songs go in `audio/music.ts`.
+- Nothing is synthesized live. Every effect and note is painted once into a buffer by plain JS (`audio/dsp.ts`), in up to 3 web workers so the game never hitches, and played as a sample. Effects are painted first, at page load; a song's notes when it's asked for (`music.prepare(name)` asks early).
+- `Game.hear(e)` calls `audio.from()` before each entity updates, so whatever it plays is panned and faded by where it is on screen. Pass `pan` in `play()` to override it.
+- New effect: a recipe in `SFX` (`audio/sfx.ts`). `n` is how many takes to paint, `verb` how much echo, `duck` how far the music dips.
+- New song: an entry in `SONGS` (`audio/songs.ts`; the rebuilt keep's are in `songs_vael.ts`), then its loudness in `SONG_LEVEL` (`audio/mix.ts`). Tracks with `layer: 1` only sound at intensity 1 (a boss's second phase).
+- `npm run audio` checks every song's bars and harmony. `npm run audio -- songs 30` or `-- sfx whip kill` writes WAV files to `audio_out/` (ignored by git) and prints their levels.
 
 ## Dialogue, boss entrances and the shop (0.14.0)
 
@@ -156,7 +177,7 @@ World flags in use: `crypt_drained` (Flooded Crypt lever), `pass_buried` (the av
 ## Added in 0.19.0
 
 - One file per boss: `game/boss_leviathan.ts`, `boss_gorgon.ts`, `boss_yeti.ts`, `boss_colossus.ts` (the armor and the `FurnaceHeart` inside it), `boss_mirror.ts`, `boss_archivist.ts`, on `boss_base.ts` (`BossBase`, `Target`, `Beam`, `prop()`). `bosses_west.ts` and `bosses_deep.ts` are gone. `bellmother.ts` now extends `BossBase` too.
-- `gfx/art_bosses2.ts`: the redrawn boss sheets, `relief()` (edge lighting for flat shapes), and the `props` and `tallprops` sheets.
+- Boss art: `gfx/art_colossus.ts`, `gfx/art_archivist.ts`, and `gfx/art_props.ts` for the `props` and `tallprops` sheets. The Leviathan, Ysolde and Rimehide share their art with the reworks below (`art_lockwyrm.ts`, `art_stonebride.ts`, `art_rimehide.ts`).
 - `backdrops.ts`: after the theme's switch, a second switch on `room.def.id` adds each boss arena's own layers.
 - One boss id can span two rooms: `BOSSES.colossus.make` returns the `Colossus` in `fg_forge` and the `FurnaceHeart` in `fg_heart`. The defeat flag is set only when the heart dies.
 
@@ -168,3 +189,28 @@ World flags in use: `crypt_drained` (Flooded Crypt lever), `pass_buried` (the av
 - `startBossTest` (`game/test_chamber.ts`) loads a trial chamber off the map: `TRIAL_ROOMS[id] || BOSSES[id]?.trial`. None of these rooms is in `buildRooms()`.
 - Mini-bosses (0.31.0): `game/minis/kit.ts` (`MiniBoss`, `Bit` for puddles, clouds, spikes and coins), `minis/humans.ts`, `minis/beasts.ts`; art `gfx/minis/*.ts` with `gfx/minis/index.ts` (`MINI_ART`). `tools/render_sheets.ts` renders any of their sheets to a PNG contact sheet (usage in its header).
 - The camera (`Game.updateCamera`) frames the hero and the boss together, pulling back as far as it must (capped at 2.2x). `Boss.camFree` opts out, `Boss.camZoom` asks for a little extra. `Game.musicDuck` is the song's base volume, which the Bell-Mother lowers while she sings.
+
+## Added in 0.35.0 (drawing with surfaces)
+
+`gfx/form.ts` and `gfx/puppet.ts` grew the tools every figure is now drawn with:
+
+- `made(surface, ...hexes)` is a `ramp` that knows its surface (`fur`, `scales`, `cloth`, `metal`, `stone`, `bone`, `wood`, `hide`, `feathers`), which sets its texture and shine.
+- `FormCanvas.cloth(strands, ...)` hangs a sheet of cloth between strands (make them with `strand()`), with folds, a hem and a lining. The lining shows when the strands run right to left, so swap their order to turn the cloth round.
+- `pelt` (tufts of fur along a limb), `plate` (a bulging armor plate with an edge), `tube` (a bent limb), `stamp` (a small detail typed out as rows of letters), `shade` (a soft shadow).
+- `Rig` has whole body parts: `muscle`, `shoe`, `fist`, `plateLeg`, `plateArm`, `pauldron`, `visage` (a face), `robe`, `sleeve`.
+- Call `next()` before a small detail that sits on a bigger shape, or the bigger shape's height hides it.
+- To look at a sheet without starting the game: `npm run -s sheets -- out.png 3 mini:lycan` (the header of `tools/render_sheets.ts` explains the rest).
+
+## Added in 0.37.0 (portraits, items and effects)
+
+- `Painter` (`gfx/painter.ts`) draws on a grid four times finer than the picture and boils it down at the end. Use it where a line is thinner than a pixel (faces) or a sprite is tiny (16x16 items); use `FormCanvas` for big bodies. `fill` (smooth outline; a doubled point is a corner), `strand` (a stroke with its own width and light along it), `ball`, `shade` (airbrushed light), `group` (a piece that drops a soft shadow), `within` (paint only on some materials), `turn`, then `resolve`.
+- Portraits are painted when first needed, not at start-up. `wantPortraits(keys)` asks for them ahead of time (a boss room does this as it loads, Pell as you reach him), and `portraitImage(key)` returns null until one is ready. The work happens in a web worker, or on the main thread where there is none.
+- To add a speaker: draw it in `portraits_cast.ts` or `portraits_beasts.ts`, add it in `art_portraits.ts`, and give it `_blink` and `_talk` versions. The trial bosses' faces still come from their puppets through `bust()` (`gfx/puppet.ts`), now cut at 96x96.
+- An item's icon is a frame name in `buildItemSheet`; give a new item its own. Extra frames play while it lies in the world, and menus show the first.
+- `FX.burst` honors `SheetBuilder.smooth`: in-betweens play faster, so the effect lasts as long as before. A burst holds its last frame until its life ends, so that frame must still show something. The sprite shader has no half transparency inside a frame.
+
+## Added in 0.38.0 (the four big bosses)
+
+- `gfx/fire.ts`: `flames(...)` draws a tongue-by-tongue fire from one point to another, moved by a `clock`; `cracks(...)` draws molten seams in a crust. Both take a `FormCanvas`, so the fire sits in front of or behind the parts of a figure.
+- `buildSheet` (`gfx/view.ts`) keeps a sheet's texture at most 4096 px wide, whatever the cell size.
+- `UI.drawFrame` measures the part of a cell an animation really fills (cached), then centers it and shrinks it to fit the bestiary box. A boss may have a cell far bigger than its body.

@@ -2,6 +2,7 @@
 // tutorial signs, lore stones and relic descriptions. The font is upper case only
 // and has no em dash, semicolon or ampersand.
 import type { Action } from '../core/input';
+import { VAEL_HINTS, VAEL_LORE } from './story_vael';
 
 /**
  * The two playable looks. Story text uses tokens that heroText() fills in:
@@ -928,6 +929,9 @@ const ABBEY_LORE: Record<string, string[]> = {
   ab_vestry: ['VESTRY', '', "THE LAMP'S GLASS IS HERE, WRAPPED IN", "A PRIOR'S ROBE. THE KEY TO THE LAMP", 'CHAMBER IS NOT. THE WAY ON IS SEALED.', '', 'TO BE CONTINUED.'],
 };
 Object.assign(LORE, ABBEY_LORE);
+// the rebuilt Vael Keep's signs and stones have a file of their own
+Object.assign(HINTS, VAEL_HINTS);
+Object.assign(LORE, VAEL_LORE);
 
 /** What the hero says on landing at Gullmouth (NEW GAME +, after the crawl). */
 export const ABBEY_OPENING: Line[] = [

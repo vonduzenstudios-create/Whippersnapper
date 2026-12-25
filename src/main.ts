@@ -19,6 +19,8 @@ const startIn = (id: string, x: number, bottom: number) => {
   g.state = 'play';
   g.loadRoom(g.defs.find((d: any) => d.id === id), x, bottom);
 };
+// the old keep's shortcuts below (#tour, #boss, #hub, #relics) need its map
+if (/^(tour|boss|hub|relics)/.test(hash)) game.setWorld('ash');
 if (hash === 'tour') game.startTour();
 if (hash.startsWith('boss')) {
   // #boss = the Wyrm, #boss=hound / #boss=bellmother for the others (99,999 HP, can't be hurt)
@@ -35,6 +37,12 @@ if (hash.startsWith('boss')) {
 if (hash === 'hub' || hash === 'relics') {
   startIn('undervault', 40, 26 * 16);
   if (hash === 'relics') g.hunter.doubleJump = g.hunter.slide = true;
+}
+// #vael = NEW GAME from its start, #vael=<room id> = TEST ROOM there (every relic, nothing saved)
+if (hash === 'vael' || hash.startsWith('vael=')) {
+  const def = g.defs.find((d: any) => d.id === hash.split('=')[1]);
+  if (def) game.testRoom(def);
+  else game.newGame();
 }
 // #abbey = NEW GAME + from its start (the Drowned Abbey). #abbey=<room id> = TEST ROOM there
 // (every relic, nothing saved), e.g. #abbey=gl_shaft

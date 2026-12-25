@@ -9,7 +9,9 @@
 // good. A broken harpoon stands in its back with a ring on the shaft. Catch the ring with the
 // whip and you ride it: LEFT/RIGHT/UP/DOWN lean it where you want, JUMP lets go. Drive it
 // head-first into the three spike racks (one on each wall, one in the roof) to finish it.
-import { Sprite } from '../gfx/view';
+import { Sprite, Sheet } from '../gfx/view';
+import { lazySheet } from '../gfx/lazy';
+import { buildLeviathanBodySheet, lwDir } from '../gfx/art_lockwyrm';
 import type { Game } from './game';
 import type { DmgType, HitKind } from './ent';
 import { BossBase, Target, SEG, prop } from './boss_base';
@@ -17,8 +19,9 @@ import { EnemyShot } from './objects';
 import { clamp, rand } from '../core/util';
 import { TILE } from '../config';
 
-const SEGS = 8; // body segments behind the head
-const GAP = 11; // trail steps between segments
+const SEGS = 16; // body segments behind the head
+const GAP = 6; // trail steps between segments
+const HARPOON = 11; // trail steps back to where the harpoon stands
 const FULL = 14 * TILE + 4; // the pool's surface while it's full (part one)
 const DEEP = 8 * TILE + 4; // ...and after it floods the room for good (part two)
 const WHEEL_TURNS = 3; // whip strokes to open a wheel
@@ -47,6 +50,8 @@ const WHEEL_SPOTS: [number, number][][] = [
 export class Leviathan extends BossBase {
   label = 'LEVIATHAN';
   segs: Sprite[] = [];
+  bodySheet: Sheet;
+  dir = 0; // radians: the way the head is drawn (one frame per heading, never rotated)
   harpoon: Sprite;
   trail: { x: number; y: number }[] = [];
   mouth = 0;
@@ -62,14 +67,13 @@ export class Leviathan extends BossBase {
   riding = false;
   constructor(g: Game) {
     super(g, 'leviathan', g.sheets.leviathan, 26, 18, 11);
-    const A = g.sheets.leviathan.anims, W = g.room.W;
+    const W = g.room.W;
+    this.bodySheet = lazySheet('leviathanBody', buildLeviathanBodySheet);
     for (let i = 0; i < SEGS; i++) {
-      const s = new Sprite(g.sheets.leviathan, g.view.sprites, 10);
-      s.setFrame(i === SEGS - 1 ? A.tail[0] : A.seg[i > 4 ? 2 : i % 2]);
-      this.segs.push(s);
+      this.segs.push(new Sprite(this.bodySheet, g.view.sprites, 10));
     }
-    this.harpoon = new Sprite(g.sheets.leviathan, g.view.sprites, 9);
-    this.harpoon.setFrame(A.harpoon[0]);
+    this.harpoon = new Sprite(this.bodySheet, g.view.sprites, 9);
+    this.harpoon.setFrame(this.bodySheet.anims.harpoon[0]);
     this.x = W / 2;
     this.y = g.room.H + 80;
     for (let i = 0; i < SEGS * GAP + 2; i++) this.trail.push({ x: this.x, y: this.y + i * 3 });
@@ -413,25 +417,30 @@ export class Leviathan extends BossBase {
     // the body follows the path the head took
     this.trail.unshift({ x: this.x, y: this.y });
     this.trail.length = SEGS * GAP + 2;
-    const A = g.sheets.leviathan.anims, s = this.sprite!;
-    s.setFrame(A.head[this.mouth]);
-    s.place(this.x, this.y, this.facing < 0);
-    this.showFlash();
     const soft = this.pat === 'stranded';
+    // the head turns to the way it swims (swinging round, not snapping); stranded, it lies level
+    const aim = soft || Math.hypot(this.vx, this.vy) < 0.3 ? (this.facing < 0 ? Math.PI : 0) : Math.atan2(this.vy, this.vx);
+    this.dir += Math.atan2(Math.sin(aim - this.dir), Math.cos(aim - this.dir)) * 0.2;
+    const s = this.sprite!, B = this.bodySheet.anims;
+    s.setFrame(s.sheet.anims['jaw' + this.mouth][lwDir(this.dir)]);
+    s.place(this.x, this.y);
+    this.showFlash();
     for (let i = 0; i < SEGS; i++) {
       const t = this.trail[(i + 1) * GAP], prev = this.trail[i * GAP];
-      const seg = this.segs[i];
-      seg.place(t.x, t.y, prev.x < t.x);
+      const a = Math.hypot(prev.x - t.x, prev.y - t.y) > 0.5 ? Math.atan2(prev.y - t.y, prev.x - t.x) : this.dir;
+      const seg = this.segs[i], beat = Math.floor(g.frame / 9 + i) % 2;
+      seg.setFrame((i === SEGS - 1 ? B.tail : B['seg' + (i < 7 ? 0 : i < 12 ? 1 : 2)])[lwDir(a) * 2 + beat]);
+      seg.place(t.x, t.y);
       seg.flash = this.flashT > 0 ? 0.5 : 0;
       if (soft) seg.tint(1.25, 1.05, 1);
       else seg.tint(1, 1, 1);
     }
-    // the harpoon stands in the first segment; its ring is what she catches and hangs from
-    const back = this.trail[GAP];
-    this.ring.x = back.x + (this.facing > 0 ? 10 : -10);
-    this.ring.y = back.y - 34;
+    // the harpoon stands in its back; its ring is what she catches and hangs from
+    const back = this.trail[HARPOON];
+    this.ring.x = back.x + 2;
+    this.ring.y = back.y - 42;
     this.harpoon.visible = this.pat !== 'dying';
-    this.harpoon.place(back.x, back.y, this.facing < 0);
+    this.harpoon.place(back.x, back.y - 18);
     this.harpoon.glow = this.phase === 2 && !this.riding ? 0.4 + Math.sin(g.frame * 0.2) * 0.3 : 0;
     // wheels: turned ones stand open, and creak round when struck
     const WA = g.sheets.props.anims.wheel;
