@@ -1,6 +1,6 @@
 // Art for the 0.18.0 expansion: the Temple Asp, the storybook figures the Head Archivist
-// writes into his room, and the bosses' dialogue portraits. (The bosses themselves were
-// redrawn in 0.19.0: see art_bosses2.ts.)
+// writes into his room, and the bosses' dialogue portraits. (The bosses themselves have
+// a file each: art_lockwyrm, art_stonebride, art_rimehide, art_colossus, art_archivist.)
 // Everything faces right, like the rest of the art.
 import { PixelCanvas, SheetBuilder, hex, RGBA, mix } from './pixel';
 import { FormCanvas, made, ramp, Ramp, V } from './form';
