@@ -10,7 +10,10 @@ import { buildRimehideSheet, buildRimePropSheet } from './gfx/art_rimehide';
 import { buildIronKnightSheet, buildFoundrySheet } from './gfx/art_ironknight';
 import { buildStoneBrideSheet, buildRotundaSheet } from './gfx/art_stonebride';
 import { buildLockWyrmSheet, buildLockWyrmBodySheet, buildLockPropSheet } from './gfx/art_lockwyrm';
-import { buildLeviathanSheet, buildGorgonSheet, buildColossusSheet, buildYetiSheet, buildArchivistSheet, buildPropSheet, buildTallPropSheet } from './gfx/art_bosses2';
+import { buildLeviathanSheet } from './gfx/art_lockwyrm';
+import { buildGorgonSheet } from './gfx/art_stonebride';
+import { buildYetiSheet } from './gfx/art_rimehide';
+import { buildColossusSheet, buildArchivistSheet, buildPropSheet, buildTallPropSheet } from './gfx/art_bosses2';
 
 interface Option { name: string; note: string; sheet: SheetBuilder; anim: string }
 

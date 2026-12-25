@@ -244,6 +244,39 @@ export class FormCanvas {
       }
   }
   /**
+   * A shaggy coat over a limb or body running from a to b: rows of pointed locks, the lower
+   * rows first so each row hangs over the next, sticking out past the edge so the outline is
+   * ragged too. `fall` turns the locks from lying along the limb (0) to hanging straight down
+   * (1), `sway` blows them sideways, `len` is a lock's length. Same `seed`, same coat.
+   */
+  pelt(a: V, b: V, r0: number, r1: number, r: Ramp, o: { len?: number; fall?: number; sway?: number; seed?: number; gap?: number } = {}) {
+    const m = this.id(r), len = o.len ?? 7, fall = o.fall ?? 0.6, sway = o.sway ?? 0, seed = o.seed ?? 1, gap = o.gap ?? 4;
+    const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L;
+    const from = -(r0 * 0.75) / L, to = 1 + (r1 * 0.6) / L, rows = Math.max(1, Math.round(((to - from) * L) / gap));
+    for (let j = rows; j >= 0; j--) {
+      const t = from + (to - from) * (j / rows), round = t < 0 ? Math.sqrt(1 - Math.min(1, (t * L) / r0) ** 2) : 1, rad = (r0 + (r1 - r0) * clamp01(t)) * round, cx = a[0] + dx * t, cy = a[1] + dy * t;
+      const n = Math.max(2, Math.round((rad * 2) / 3));
+      this.next();
+      for (let i = 0; i <= n; i++) {
+        const v = ((i + (j % 2) * 0.5) / n) * 2 - 1;
+        if (v > 1.05) continue;
+        const h1 = hash(i + seed * 17, j + seed * 5), h2 = hash(j + seed * 3, i + seed * 29), V = Math.max(-0.95, Math.min(0.95, v));
+        const nx = -uy * V, ny = ux * V, l = this.light(nx, ny, Math.sqrt(1 - V * V), rad) + (h1 - 0.5) * 0.12;
+        // which way the lock lies: along the limb, down, outward at the edges, and with the wind
+        let gx = ux * (1 - fall) + nx * 0.55 + sway * 0.6 + (h2 - 0.5) * 0.3, gy = uy * (1 - fall) + fall + ny * 0.55;
+        const g = Math.hypot(gx, gy) || 1;
+        gx /= g;
+        gy /= g;
+        const long = len * (0.65 + h2 * 0.7), wide = 1.9;
+        const px = cx + nx * rad * 0.92, py = cy + ny * rad * 0.92;
+        for (let q = 0; q <= long * 2; q++) {
+          const s = q / (long * 2), w = wide * (1 - s * s) + 0.1, x = px + gx * long * s, y = py + gy * long * s;
+          for (let e = -w; e <= w; e += 0.5) this.put(Math.round(x - gy * e), Math.round(y + gx * e), m, l - s * 0.2 + (gy * e > 0 ? -0.05 : 0.08) * (1 - s), 1 - s);
+        }
+      }
+    }
+  }
+  /**
    * A small picture drawn by hand: one character per pixel, `key` saying which material and
    * light each stands for (anything not in it is left out). Its point (ax, ay) lands on (x, y),
    * turned by `rot`. For faces, where every pixel has to be exactly where it is.
@@ -291,6 +324,17 @@ export class FormCanvas {
       seen.add(i);
       this.lit[i] = clamp01(this.lit[i] + d);
     }
+  }
+
+  /** Darken (d < 0) what is already drawn within `rad` of the line a-b: the shadow of the limb about to cross it. */
+  shade(a: V, b: V, rad: number, d: number) {
+    const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1;
+    for (let y = Math.max(0, Math.floor(Math.min(a[1], b[1]) - rad)); y <= Math.min(this.h - 1, Math.max(a[1], b[1]) + rad); y++)
+      for (let x = Math.max(0, Math.floor(Math.min(a[0], b[0]) - rad)); x <= Math.min(this.w - 1, Math.max(a[0], b[0]) + rad); x++) {
+        const t = clamp01(((x - a[0]) * dx + (y - a[1]) * dy) / l2), q = Math.hypot(x - a[0] - dx * t, y - a[1] - dy * t) / rad;
+        const i = y * this.w + x;
+        if (q < 1 && this.mat[i]) this.lit[i] = clamp01(this.lit[i] + d * Math.min(1, (1 - q) * 2.5));
+      }
   }
 
   // ------------------------------------------------------------ to pixels

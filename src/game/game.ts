@@ -10,7 +10,10 @@ import { buildHoundSheet, buildCinderHoundSheet } from '../gfx/art_hound';
 import { buildAnzelSheet, buildVesnaSheet } from '../gfx/art_hunter';
 import { buildBellMotherSheet } from '../gfx/art_bellmother';
 import { buildSerpentSheet, buildFigureSheet } from '../gfx/art_depths';
-import { buildLeviathanSheet, buildGorgonSheet, buildColossusSheet, buildYetiSheet, buildArchivistSheet, buildPropSheet, buildTallPropSheet } from '../gfx/art_bosses2';
+import { buildLeviathanSheet } from '../gfx/art_lockwyrm';
+import { buildGorgonSheet } from '../gfx/art_stonebride';
+import { buildYetiSheet } from '../gfx/art_rimehide';
+import { buildColossusSheet, buildArchivistSheet, buildPropSheet, buildTallPropSheet } from '../gfx/art_bosses2';
 import { buildItemSheet, buildCandleSheet, buildFxSheet, buildFireSheet, buildRelicFxSheet, buildRingSheet } from '../gfx/art_items';
 import { paintTiles } from '../gfx/tiles';
 import { buildBackdrop, buildWaterFront, Backdrop, WaterFront } from '../gfx/backdrops';
@@ -18,6 +21,7 @@ import { buildRooms, RoomDef, Zone, CHASE_FLAG, ZONE_INFO, World } from '../worl
 import { Room, FURNITURE } from '../world/room';
 import { Player } from './player';
 import { Ent, HitKind, Boss } from './ent';
+import { lazySheet } from '../gfx/lazy';
 import { BOSSES } from './bosses';
 import { FX } from './fx';
 import { Hunter } from './stats';
@@ -232,17 +236,17 @@ export class Game {
       librarian: buildSheet(buildLibrarianSheet()),
       spider: buildSheet(buildSpiderSheet()),
       moth: buildSheet(buildMothSheet()),
-      hound: buildSheet(buildHoundSheet()),
-      houndCinder: buildSheet(buildCinderHoundSheet()), // Gnarlfang's second form
-      bellmother: buildSheet(buildBellMotherSheet()),
+      get hound() { return lazySheet('hound', buildHoundSheet); },
+      get houndCinder() { return lazySheet('houndCinder', buildCinderHoundSheet); }, // Gnarlfang's second form
+      get bellmother() { return lazySheet('bellmother', buildBellMotherSheet); },
       serpent: buildSheet(buildSerpentSheet()),
-      leviathan: buildSheet(buildLeviathanSheet()),
-      gorgon: buildSheet(buildGorgonSheet()),
-      colossus: buildSheet(buildColossusSheet()),
-      yeti: buildSheet(buildYetiSheet()),
-      archivist: buildSheet(buildArchivistSheet()),
+      get leviathan() { return lazySheet('leviathan', buildLeviathanSheet); },
+      get gorgon() { return lazySheet('gorgon', buildGorgonSheet); },
+      get colossus() { return lazySheet('colossus', buildColossusSheet); },
+      get yeti() { return lazySheet('yeti', buildYetiSheet); },
+      get archivist() { return lazySheet('archivist', buildArchivistSheet); },
       mirror: this.mirrorSheets.vesna,
-      figures: buildSheet(buildFigureSheet()),
+      get figures() { return lazySheet('figures', buildFigureSheet); },
       props: buildSheet(buildPropSheet()),
       tallprops: buildSheet(buildTallPropSheet()),
       items: buildSheet(buildItemSheet()),
@@ -423,6 +427,7 @@ export class Game {
   buildEnemySheets() {
     this.enemySheets = {};
     for (const [id, st] of Object.entries(ENEMY)) {
+      if (BOSSES[st.base || id]) continue; // a boss's sheet is big, so it is only drawn when first needed
       const base = (this.sheets as any)[st.base || id] as Sheet | undefined;
       if (base) this.enemySheets[id] = variantSheet(base, st);
     }

@@ -1,7 +1,8 @@
 // Draws sprite sheets to PNG files, to look at art without starting the game.
 //   npm run sheets -- <out.png> <scale> <module>:<builder>[:anim,anim*,...] ...
 // e.g. npm run sheets -- /tmp/hero.png 4 art_hunter:buildVesnaSheet:idle,walk,atk_stand_0_*
-// Each animation is one row (long ones wrap). No animations = all of them.
+// Each animation is one row (long ones wrap). No animations = all of them. `idle.0.3` picks
+// frames 0 and 3 of idle; then every cell is trimmed to what the chosen frames fill.
 import { deflateSync } from 'node:zlib';
 import { writeFileSync } from 'node:fs';
 import type { PixelCanvas, SheetBuilder } from '../src/gfx/pixel';
@@ -63,7 +64,18 @@ if (!specs.length) {
   process.exit(0);
 }
 const scale = Number(scaleArg), MAXW = Math.floor(1500 / scale);
-const rows: { frames: PixelCanvas[]; w: number; h: number }[] = [];
+interface Box { x: number; y: number; w: number; h: number }
+/** The part of the cell these frames use, plus a small margin (`on` = false: the whole cell). */
+function trim(frames: PixelCanvas[], on: boolean): Box {
+  const { w, h } = frames[0];
+  if (!on) return { x: 0, y: 0, w, h };
+  let x0 = w, y0 = h, x1 = 0, y1 = 0;
+  for (const f of frames) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (f.alpha(x, y)) {
+    x0 = Math.min(x0, x), y0 = Math.min(y0, y), x1 = Math.max(x1, x), y1 = Math.max(y1, y);
+  }
+  return { x: x0 - 2, y: y0 - 2, w: x1 - x0 + 5, h: y1 - y0 + 5 };
+}
+const rows: (Box & { frames: PixelCanvas[] })[] = [];
 for (const spec of specs) {
   const [mod, fn, list] = spec.split(':');
   const t0 = performance.now();
@@ -71,13 +83,15 @@ for (const spec of specs) {
   const names = Object.keys(b.anims);
   console.log(`${fn}: cell ${b.cw}x${b.ch} anchor ${b.ax},${b.ay}, ${b.frames.length} frames, ${(performance.now() - t0).toFixed(0)}ms`);
   if (!list) console.log('  ' + names.map((n) => `${n}(${b.anims[n].length})`).join(' '));
-  const want = !list ? names : list.split(',').flatMap((p) => names.filter((n) => (p.endsWith('*') ? n.startsWith(p.slice(0, -1)) : n === p)));
+  const find = (p: string) => names.filter((n) => (p.endsWith('*') ? n.startsWith(p.slice(0, -1)) : n === p));
+  const pick = (n: string, ks: string[]) => (ks.length ? ks.map((k) => b.anims[n][Number(k)]) : b.anims[n]).map((i) => b.frames[i]);
+  const want = !list ? names.map((n) => pick(n, [])) : list.split(',').flatMap((p) => { const [n, ...ks] = p.split('.'); return find(n).map((m) => pick(m, ks)); });
+  const box = trim(want.flat(), !!list);
   // short animations share a row
   let row: PixelCanvas[] = [];
-  const per = Math.max(1, Math.floor(MAXW / b.cw));
-  const flush = () => row.length && rows.push({ frames: row, w: b.cw, h: b.ch }) && (row = []);
-  for (const n of want) {
-    const fr = b.anims[n].map((i) => b.frames[i]);
+  const per = Math.max(1, Math.floor(MAXW / box.w));
+  const flush = () => row.length && rows.push({ frames: row, ...box }) && (row = []);
+  for (const fr of want) {
     if (row.length + fr.length > per) flush();
     for (const f of fr) {
       if (row.length >= per) flush();
@@ -94,7 +108,7 @@ for (const r of rows) {
     for (let x = 0; x < W; x++) {
       const px = Math.floor(x / scale), py = Math.floor(y / scale), k = Math.floor(px / r.w);
       const base = [58, 60, 74].map((v) => (k % 2 ? v + 8 : v));
-      const c = k < r.frames.length ? r.frames[k].get(px % r.w, py) : [0, 0, 0, 0], a = c[3] / 255;
+      const c = k < r.frames.length ? r.frames[k].get(r.x + (px % r.w), r.y + py) : [0, 0, 0, 0], a = c[3] / 255;
       const o = ((top + y) * W + x) * 3;
       for (let j = 0; j < 3; j++) rgb[o + j] = base[j] * (1 - a) + c[j] * a;
     }
