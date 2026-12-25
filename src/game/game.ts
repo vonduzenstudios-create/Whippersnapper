@@ -38,7 +38,8 @@ import { spawnEnemy } from './spawn';
 import { ChairProp } from './enemies_library';
 import { ENEMY, EnemyStats } from './data';
 import { HeroId, heroText, Line, SCENES, setStoryWorld, ABBEY_OPENING } from './story';
-import { buildPortraitSheet, buildPellSheet } from '../gfx/art_portraits';
+import { buildPellSheet } from '../gfx/art_portraits';
+import { faceKeys, wantPortraits } from '../gfx/portrait_bank';
 import { trialSheet } from '../gfx/art_trials';
 import { miniSheet } from '../gfx/minis';
 import { UI } from '../ui/ui';
@@ -98,7 +99,6 @@ export interface Sheets {
   /** Glide wings and the shield bubble worn by the hero. */
   relicfx: Sheet;
   ring: Sheet;
-  portraits: Sheet;
   pell: Sheet;
 }
 
@@ -285,8 +285,7 @@ export class Game {
       fire: buildSheet(buildFireSheet()),
       relicfx: buildSheet(buildRelicFxSheet()),
       ring: buildSheet(buildRingSheet()),
-      portraits: buildSheet(buildPortraitSheet()),
-      pell: buildSheet(buildPellSheet()),
+      get pell() { return lazySheet('pell', buildPellSheet); }, // only the Reader's Nook needs him
     };
     console.log(`[nocturne] sprites generated in ${(performance.now() - t0).toFixed(0)}ms`);
     this.buildEnemySheets();
@@ -652,9 +651,11 @@ export class Game {
     const song = ZONE_INFO[def.zone]?.music || '';
     this.music.setIntensity(0);
     this.audio.setSpace(SPACE_OF[def.zone] ?? 'hall');
-    if (bossAlive) this.music.prepare(this.bossSong());
-    if (bossAlive) this.music.stop(1.2);
-    else if (def.zone === 'pass') this.music.play(chasing ? 'chase' : 'pass');
+    if (bossAlive) {
+      this.music.prepare(this.bossSong());
+      this.music.stop(1.2);
+      this.wantFaces(SCENES[`boss_${def.boss}`] || []);
+    } else if (def.zone === 'pass') this.music.play(chasing ? 'chase' : 'pass');
     else if (def.save) this.music.play('save');
     else if (song) this.music.play(song);
     else this.music.stop();
@@ -870,6 +871,15 @@ export class Game {
     this.dialog = lines.map((l) => this.text(l));
     this.state = 'dialog';
   }
+  /** A speaker's portrait name for one face (the hero's and the mirror's depend on the chosen twin). */
+  faceKey(who: Line['who'], face: string) {
+    return `${who === 'hero' ? this.hunter.hero : who === 'mirror' ? `mirror_${this.hunter.hero}` : who}_${face}`;
+  }
+  /** Have the portraits a scene needs painted before they are on screen. */
+  wantFaces(lines: Line[], urgent = false) {
+    const keys = [...new Set(lines.map((l) => this.faceKey(l.who, l.face || 'neutral')))];
+    wantPortraits([...keys, ...keys.flatMap((k) => faceKeys(k).slice(1))], urgent);
+  }
   /**
    * Start a conversation with portraits (a SCENES key, or lines). Play pauses until the last
    * line is dismissed, then `done` runs.
@@ -877,6 +887,7 @@ export class Game {
   talk(scene: string | Line[], done?: () => void) {
     const lines = typeof scene === 'string' ? SCENES[scene] : scene;
     if (!lines?.length) return done?.();
+    this.wantFaces(lines, true);
     this.talkState = { lines, i: 0, shown: 0, done };
     this.state = 'talk';
     this.hint = '';

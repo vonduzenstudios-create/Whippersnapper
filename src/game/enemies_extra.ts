@@ -547,7 +547,7 @@ export class HexBolt extends Ent {
     this.x += this.vx;
     this.y += this.vy;
     const s = this.sprite!;
-    s.setFrame(g.sheets.fx.anims.hex[Math.floor(this.t / 4) % 2]);
+    s.setFrame(g.sheets.fx.anims.hex[Math.floor(this.t / 3) % 4]);
     s.place(this.x, this.y);
     if (this.t % 5 === 0) g.fx.burst(this.x, this.y, 'mote', 1, 1, { life: 20, fade: true, tint: [1.3, 0.5, 1.6], glow: 0.8 });
     if (this.t > 260 || g.room.solidPx(this.x, this.y)) {

@@ -17,8 +17,12 @@ src/
   gfx/form.ts       FormCanvas: form shading for big sprites (volumes, material ramps, contact shadows, rim light, tinted outline)
   gfx/art_wyrm.ts   the Ossuary Wyrm: skull and vertebrae drawn once per heading (32), so the boss never rotates a sprite. Sheets `wyrm` and `wyrmBody`
   gfx/art_bellmother.ts the Bell-Mother as a jointed puppet: a skeleton, a Pose, and animations that are poses computed from a clock
-  gfx/art_items.ts  item icons (incl. gold, gold pile, soul shard), candles/torch/save altar, fx sheet (incl. feather, rock, shockwave, hook, hex, ice slick, icicle), fire sheet, relicfx sheet (glide wings, shield bubble, ice block), ring sheet (bell toll)
-  gfx/art_portraits.ts  dialogue portraits (64x64 anime busts, `<speaker>_<face>`: vesna, anzel, pell, bellmother, wyrm, hound) and Pell's world sprite
+  gfx/art_items.ts  item icons, pickups, candle/torch/save altar/lever/sign sheet (re-exports art_effects.ts)
+  gfx/art_effects.ts  fx sheet (sparks, smoke, thrown things, ice), fire sheet, relicfx sheet (glide wings, bubbles, raised shields, ice block), ring sheet (bell toll)
+  gfx/item_kit.ts   materials and shapes shared by those two (hoop, gem, flame)
+  gfx/painter.ts    Painter: smooth shapes on a grid 4x finer than the sprite, for portraits, items and effects
+  gfx/art_portraits.ts  which portraits exist (96x96, `<speaker>_<face>[_blink|_talk]`) and Pell's world sprite; drawn in portraits_twins.ts, portraits_cast.ts and portraits_beasts.ts with the face kit in face.ts
+  gfx/portrait_bank.ts  paints portraits on demand in a web worker (portrait_worker.ts) and keeps them
   gfx/tiles.ts      paints a whole room's tile layer into one canvas (bricks, edges, moss, spikes, ledges)
   gfx/backdrops.ts  per-theme three.js backdrops: geometry, Lambert lighting, shaders, fog, motes
   gfx/backdrops_vael.ts  the rebuilt keep's eight backdrops
@@ -195,3 +199,11 @@ World flags in use: `crypt_drained` (Flooded Crypt lever), `pass_buried` (the av
 - `Rig` has whole body parts: `muscle`, `shoe`, `fist`, `plateLeg`, `plateArm`, `pauldron`, `visage` (a face), `robe`, `sleeve`.
 - Call `next()` before a small detail that sits on a bigger shape, or the bigger shape's height hides it.
 - To look at a sheet without starting the game: `npm run -s sheets -- out.png 3 mini:lycan` (the header of `tools/render_sheets.ts` explains the rest).
+
+## Added in 0.37.0 (portraits, items and effects)
+
+- `Painter` (`gfx/painter.ts`) draws on a grid four times finer than the picture and boils it down at the end. Use it where a line is thinner than a pixel (faces) or a sprite is tiny (16x16 items); use `FormCanvas` for big bodies. `fill` (smooth outline; a doubled point is a corner), `strand` (a stroke with its own width and light along it), `ball`, `shade` (airbrushed light), `group` (a piece that drops a soft shadow), `within` (paint only on some materials), `turn`, then `resolve`.
+- Portraits are painted when first needed, not at start-up. `wantPortraits(keys)` asks for them ahead of time (a boss room does this as it loads, Pell as you reach him), and `portraitImage(key)` returns null until one is ready. The work happens in a web worker, or on the main thread where there is none.
+- To add a speaker: draw it in `portraits_cast.ts` or `portraits_beasts.ts`, add it in `art_portraits.ts`, and give it `_blink` and `_talk` versions. The trial bosses' faces still come from their puppets through `bust()` (`gfx/puppet.ts`), now cut at 96x96.
+- An item's icon is a frame name in `buildItemSheet`; give a new item its own. Extra frames play while it lies in the world, and menus show the first.
+- `FX.burst` honors `SheetBuilder.smooth`: in-betweens play faster, so the effect lasts as long as before. A burst holds its last frame until its life ends, so that frame must still show something. The sprite shader has no half transparency inside a frame.
