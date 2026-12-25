@@ -12,6 +12,7 @@
 // gallop and the howl have in-betweens, and it breathes while it stands. Everything faces right.
 import { SheetBuilder, hex } from './pixel';
 import { FormCanvas, made, ramp, Ramp, strand, turned, V } from './form';
+import { cracks, FIRE, flames } from './fire';
 
 const CELL = { w: 200, h: 146, ax: 94, ay: 110 };
 const FLOOR = CELL.ay + 28; // the floor line in the cell (Hound.update places the anchor 28 px above its feet)
@@ -21,7 +22,6 @@ const BONE = made('bone', '#22141a', '#4c3a3a', '#806c56', '#b29e78', '#dccda4',
 const TOOTH = ramp('#6a4a38', '#b89c70', '#ece0bc', '#fffdf0');
 const IRON = made('metal', '#0a0a10', '#1e1e28', '#383846', '#5e5e72', '#9090a4', '#d0d0e0');
 const MAW = ramp('#0c0206', '#2a060c', '#5a1018', '#8a2026');
-const FIRE = ramp('#5a0c04', '#a82408', '#f05010', '#ff9a24', '#ffd860', '#fffbd8');
 
 interface HeadOpts { blind?: boolean; horns?: boolean; skull?: boolean; collar?: boolean }
 
@@ -54,10 +54,6 @@ interface Pose {
 }
 
 type Tools = ReturnType<typeof turned>;
-const hash = (x: number, y: number) => {
-  const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
-  return n - Math.floor(n);
-};
 const lerp = (a: V, b: V, t: number): V => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 /** A point beside the line a-b: `t` of the way along, `off` to its left as it runs. */
 const beside = (a: V, b: V, t: number, off: number): V => {
@@ -100,46 +96,6 @@ function seam(d: Tools, st: Style, ...pts: V[]) {
     const [a, b] = [pts[i], pts[i + 1]];
     d.groove(a, b, -0.34);
     if (!st.burnt) d.groove([a[0] - 1, a[1]], [b[0] - 1, b[1]], 0.14);
-  }
-}
-
-/**
- * The crust splitting over the fire: the edges between scattered cells, wherever something is
- * already drawn inside the ellipse. Pinned to its center, so the cracks ride with the body.
- */
-function cracks(f: FormCanvas, cx: number, cy: number, rx: number, ry: number, seed: number, heat: number) {
-  const C = 7; // a flake of crust, in pixels
-  const X = Math.round(cx), Y = Math.round(cy);
-  f.next();
-  for (let y = -Math.ceil(ry); y <= ry; y++)
-    for (let x = -Math.ceil(rx); x <= rx; x++) {
-      const q = (x / rx) ** 2 + (y / ry) ** 2;
-      if (q > 1 || !f.filled(X + x, Y + y) || !f.filled(X + x - 1, Y + y - 1) || !f.filled(X + x, Y + y + 2)) continue;
-      // (the grid is bent, so the flakes are not all one size)
-      const u = (x + Math.sin(y * 0.31 + seed) * 2.6) / C + 40 + seed * 9, v = (y + Math.sin(x * 0.23 + seed * 2) * 3) / (C * 1.25) + 40, gu = Math.floor(u), gv = Math.floor(v);
-      let d1 = 9, d2 = 9;
-      for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
-        const D = Math.hypot(gu + i + hash(gu + i, gv + j) - u, gv + j + hash(gv + j + 7, gu + i) - v);
-        if (D < d1) d2 = d1, d1 = D;
-        else if (D < d2) d2 = D;
-      }
-      const gap = d2 - d1, hot = heat * (0.62 + 0.42 * Math.sin(x * 0.21 + seed * 1.7) * Math.cos(y * 0.17 + seed)) * (1.08 - q * 0.8);
-      if (gap < 0.05 + hot * 0.12 && hot > 0.3) f.dot(X + x, Y + y, FIRE, Math.min(0.92, hot * 0.75 + (0.1 - gap) * 1.8));
-      else if (gap < 0.2) f.groove(X + x, Y + y, X + x, Y + y, -0.2);
-      else if (gap < 0.34) f.groove(X + x, Y + y, X + x, Y + y, 0.07); // the lifted lip of a flake
-    }
-}
-
-/** Tongues of flame along a line, licking up and back; `n` of them, each on its own beat. */
-function flames(f: FormCanvas, a: V, b: V, n: number, len: number, wide: number, q: Pose, seed: number) {
-  const back = (q.wind || 0) * 46;
-  for (let i = 0; i < n; i++) {
-    const h = hash(i + seed, seed * 3), p = lerp(a, b, n > 1 ? i / (n - 1) : 0.5), beat = Math.sin(((q.clock || 0) + h) * TAU);
-    const l = len * (0.62 + h * 0.5 + beat * 0.16);
-    const st = strand(p, -96 - back - h * 22, 5, l / 5, -22 + h * 16, 24, (q.clock || 0) + h);
-    f.next();
-    for (let j = 0; j < 5; j++) f.limb(...st[j], ...st[j + 1], wide * (1 - j * 0.19), wide * (0.82 - j * 0.19), FIRE, 0.5, () => 0.1 - j * 0.15);
-    f.limb(...st[0], ...st[2], wide * 0.5, 0.4, FIRE, 0.3, () => 0.26); // its white heart
   }
 }
 
@@ -376,12 +332,12 @@ function hound(st: Style, q: Pose): FormCanvas {
         f.dot((p[i][0] + p[i + 1][0]) / 2, (p[i][1] + p[i + 1][1]) / 2, FIRE, 0.7);
         f.limb(p[i][0], p[i][1] - 1, p[i][0] - 2, p[i][1] - 5 + i * 0.3, 1, 0.3, BONE);
       }
-      flames(f, p[8], p[8], 1, 13, 2.6, q, 71);
+      flames(f, p[8], p[8], 1, 13, 2.6, { clock, back: wind * 46, seed: 71 });
     }
   }
   const h2 = s(q.head2[0], q.head2[1]);
   neck(h2[0], h2[1], true);
-  if (st.burnt) flames(f, T(h2[0] - 14, h2[1] + 6), T(h2[0] - 5, h2[1] - 5), 4, 19, 3.6, q, 31);
+  if (st.burnt) flames(f, T(h2[0] - 14, h2[1] + 6), T(h2[0] - 5, h2[1] - 5), 4, 19, 3.6, { clock, back: wind * 46, seed: 31 });
   else f.bias = -0.16, f.pelt(T(...s(-3, -15)), T(h2[0] - 5, h2[1] - 3), 7, 6, st.fur, { len: 7, fall: 0.25, sway: -0.7 - wind, seed: 5 }), f.bias = 0;
   head(f, st, ...T(...h2), 9.6, q.head2[2], q.head2[3], st.head2, -0.12, q);
 
@@ -458,8 +414,8 @@ function hound(st: Style, q: Pose): FormCanvas {
     return [p[0] + Math.max(0, t - 0.8) * 46, p[1] + Math.max(0, t - 0.8) * 20 - Math.sin(t * Math.PI) * 1.5];
   };
   if (st.burnt) {
-    flames(f, T(...ridge(0.06)), T(...ridge(0.5)), 6, 15, 3.8, q, 11);
-    flames(f, T(...ridge(0.46)), T(...ridge(0.98)), 7, 29, 5.4, q, 17);
+    flames(f, T(...ridge(0.06)), T(...ridge(0.5)), 6, 15, 3.8, { clock, back: wind * 46, seed: 11 });
+    flames(f, T(...ridge(0.46)), T(...ridge(0.98)), 7, 29, 5.4, { clock, back: wind * 46, seed: 17 });
     // what it was put down with the first time: spears and spikes, snapped off in its back
     for (const [t, lean, l] of [[0.1, -30, 11], [0.3, 6, 17], [0.48, -24, 13], [0.66, -4, 21], [0.86, -30, 15]]) {
       const p = T(...ridge(t)), a = (lean - 90) * DEG, tip: V = [p[0] + Math.cos(a) * l, p[1] + Math.sin(a) * l];
@@ -485,7 +441,7 @@ function hound(st: Style, q: Pose): FormCanvas {
   // ── the front head, the bigger of the two
   const h1 = s(q.head[0], q.head[1]);
   neck(h1[0], h1[1], false);
-  if (st.burnt) flames(f, T(...s(8, -13)), T(h1[0] - 7, h1[1] - 8), 5, 17, 4, q, 47);
+  if (st.burnt) flames(f, T(...s(8, -13)), T(h1[0] - 7, h1[1] - 8), 5, 17, 4, { clock, back: wind * 46, seed: 47 });
   else {
     f.pelt(T(...s(8, -8)), T(h1[0] - 7, h1[1] - 3), 8, 7.4, st.fur, { len: 8, fall: 0.35, sway: -0.75 - wind, seed: 9 }); // hackles
     // the spiked collar, and its chain snapped off short
