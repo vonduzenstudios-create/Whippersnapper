@@ -303,6 +303,56 @@ export const INSTRUMENTS: Record<string, InstDef> = {
       c.noise({ type: 'lp', f: 900, to: 160, dur: 0.12, v: 0.9 });
     },
   },
+  // the same strings, plucked: dry and wooden
+  pizz: {
+    dark: true, every: 3, release: 0.3, ring: true, gain: 1, len: 1, takes: 2,
+    make: (c, f) => {
+      c.pluck({ f, dur: 0.95, ring: Math.min(1.1, 150 / f + 0.35), bright: 0.4, pos: 0.24, v: 1 });
+      c.osc({ f, dur: 0.35, a: 0.002, v: 0.4 });
+      c.noise({ type: 'lp', f: 900, dur: 0.025, v: 0.3 });
+      formants(c, [[290, 1.4, 0.5], [560, 1.6, 0.35]], 0.7);
+    },
+  },
+  // a clarinet down in its low, hollow register
+  clar: {
+    dark: true, every: 3, release: 0.12, gain: 0.8, len: 3,
+    make: (c, f) => {
+      const hz = [1, 2, 3, 4, 5, 7, 9].map((k) => [k, k % 2 ? 1 / Math.pow(k, 1.15) : 0.05]).filter(([k]) => f * k < 5200);
+      let p = 0;
+      for (let i = 0; i < c.d.length; i++) {
+        const t = i / SR, vb = Math.sin(TAU * 4.6 * t) * Math.min(1, Math.max(0, (t - 0.4) * 1.5));
+        p += (f * (1 + 0.0025 * vb - 0.006 * Math.exp(-t * 40))) / SR;
+        let y = 0;
+        for (const [k, v] of hz) y += v * Math.sin(TAU * k * p) * Math.min(1, t / (0.03 + 0.012 * k)); // the top speaks last
+        c.d[i] = y * (1 + 0.08 * vb);
+      }
+      c.noise({ f: 1500, q: 0.7, dur: 2.99, a: 0.03, hold: 2.95, v: 0.05 }).filter('lp', 2600 + f * 2, 0.6);
+      return [1.0, 1.0 + 8 / 4.6]; // whole turns of the vibrato
+    },
+  },
+  // a barrel organ: two reeds a hair apart, wheezing on every turn of the crank
+  barrel: {
+    dark: true, every: 3, release: 0.07, gain: 0.62, len: 3,
+    make: (c, f) => {
+      const pulse = (p: number, dp: number) => saw(p, dp) - saw((p + 0.32) % 1, dp);
+      section(c, f, 2, 0.0045, 0.018, pulse, 0);
+      section(c, f * 2, 1, 0, 0.03, (p) => 0.5 * Math.sin(TAU * p), 0);
+      c.map((x, i) => x * (1 + 0.16 * Math.sin((TAU * 5 * i) / SR)));
+      formants(c, [[700, 1.5, 0.5], [1500, 2, 0.4], [2700, 2, 0.25]], 0.4);
+      c.noise({ f: 2200, q: 1, dur: 0.03, a: 0.002, v: 0.5 }).filter('hp', 180);
+      return [1.0, 2.8];
+    },
+  },
+  // wet fingers round the rims of glasses
+  glass: {
+    dark: true, every: 3, release: 0.7, gain: 0.85, len: 4,
+    make: (c, f) => {
+      section(c, f, 3, 0.0016, 0.3, (p) => Math.sin(TAU * p) + 0.09 * Math.sin(TAU * 2 * p) + 0.05 * Math.sin(TAU * 3 * p), 0.0008);
+      c.map((x, i) => x * (1 + 0.14 * Math.sin((TAU * 4 * i) / SR)));
+      c.noise({ f: Math.min(7000, f * 4), q: 6, dur: 3.99, a: 0.25, hold: 3.6, v: 0.06 });
+      return [1.25, 3.75];
+    },
+  },
   // something breathing under the floor
   drone: {
     dark: true, every: 5, release: 1, gain: 0.85, len: 6,
@@ -391,6 +441,26 @@ export const DRUMS: Record<string, { len: number; gain: number; takes?: number; 
   // one enormous drum in an empty hall
   B: { len: 2, gain: 0.5, make: (c) => {
     c.osc({ f: 105, to: 38, g: 0.05, dur: 1.6, v: 1.3 }).noise({ type: 'lp', f: 700, to: 90, dur: 0.4, v: 0.9 }).drive(1.8);
+  } },
+  // a gust round a tower
+  W: { len: 6, gain: 0.3, takes: 3, make: (c) => {
+    const f = c.rnd(340, 460);
+    c.noise({ f, to: f * 2.1, g: 1.6, q: 2.2, dur: 5.9, a: 2.4, v: 1 }).noise({ f: f * 2.4, to: f * 3.6, g: 2, q: 5, dur: 5.4, a: 2.8, v: 0.5 });
+  } },
+  // embers: a soft roar with sparks popping in it
+  e: { len: 3.4, gain: 0.4, takes: 3, pan: 0.1, make: (c) => {
+    c.scatter(16, 0.1, 3, (at) => c.noise({ f: c.rnd(1400, 5200), q: 1.4, at, dur: c.rnd(0.006, 0.03), a: 0.0004, v: c.rnd(0.3, 1) }));
+    c.noise({ type: 'lp', f: 260, dur: 3.35, a: 1.2, hold: 0.8, v: 0.35 });
+  } },
+  // a drop of water falling a long way
+  p: { len: 0.9, gain: 0.4, takes: 4, pan: 0.3, make: (c) => {
+    const f = c.rnd(620, 1150);
+    c.osc({ f, to: f * 1.9, g: 0.03, dur: 0.11, a: 0.002, v: 1 }).noise({ type: 'hp', f: 3000, dur: 0.01, v: 0.25 }).echo(0.21, 0.32, 3);
+  } },
+  // a knock on a very heavy door, from the far side
+  K: { len: 1.4, gain: 0.6, takes: 2, make: (c) => {
+    c.osc({ f: 128, to: 62, g: 0.02, dur: 0.5, v: 1.2 }).modal({ f: 174, modes: [[1, 0.6, 0.35], [1.62, 0.4, 0.22], [2.7, 0.25, 0.12]] });
+    c.noise({ type: 'lp', f: 1100, to: 200, dur: 0.07, v: 0.8 }).drive(1.5).echo(0.33, 0.16, 2);
   } },
 };
 function tom(c: Clip, f: number) {

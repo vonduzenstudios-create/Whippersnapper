@@ -210,7 +210,7 @@ export class Score {
       const p = raw.replace(/\s+/g, '');
       if (p.length % this.bar) throw new Error(`${this.name}: drum "${k}" has ${p.length} steps`);
       const id = layer ? `drum:${k}+` : `drum:${k}`;
-      if (!this.tracks.some((t) => t.id === id)) this.add(id, `drum:${k}`, 1, { rev: 'kq'.includes(k) ? 0.04 : 'BDA'.includes(k) ? 0.45 : 0.14, layer });
+      if (!this.tracks.some((t) => t.id === id)) this.add(id, `drum:${k}`, 1, { rev: 'kq'.includes(k) ? 0.04 : 'BDAKp'.includes(k) ? 0.45 : 0.14, layer });
       for (let s = 0; s < n * this.bar; s++) {
         const c = p[s % p.length];
         if (c === '.') continue;

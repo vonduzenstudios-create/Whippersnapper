@@ -25,14 +25,24 @@ export const SONG_LEVEL: Record<string, number> = {
   deeps: 1.38,
   aqueduct: 1.50,
   gaol: 1.24,
+  throat: 1.57,
+  theatre: 1.46,
+  clock: 1.29,
+  glasshouse: 1.30,
+  observatory: 1.50,
+  chapel: 1.38,
+  mire: 1.27,
+  rampart: 1.10,
+  roofs: 1.32,
+  ossuary: 1.13,
 };
 
 /** The kinds of place a sound can echo in (see `renderSpace`), and which zones are which. Anything not listed is a hall. */
 export type Space = 'hall' | 'cave' | 'open' | 'room';
 export const SPACE_OF: Record<string, Space> = {
-  pass: 'open', kennels: 'open', lichyard: 'open', heights: 'open', strand: 'open', causeway: 'open', gardens: 'open',
-  catacombs: 'cave', deeps: 'cave', aqueduct: 'cave', undercroft: 'cave', seacaves: 'cave', undervault: 'cave', lair: 'cave',
-  library: 'room', archive: 'room', scriptorium: 'room', gaol: 'room', penance: 'room',
+  pass: 'open', kennels: 'open', lichyard: 'open', heights: 'open', strand: 'open', causeway: 'open', gardens: 'open', rampart: 'open', roofs: 'open',
+  catacombs: 'cave', deeps: 'cave', aqueduct: 'cave', undercroft: 'cave', seacaves: 'cave', undervault: 'cave', lair: 'cave', throat: 'cave', mire: 'cave', ossuary: 'cave',
+  library: 'room', archive: 'room', scriptorium: 'room', gaol: 'room', penance: 'room', clock: 'room', glasshouse: 'room',
 };
 /** Length in seconds, how fast the top end dies, how loud, and the first few echoes off the walls (ms). */
 export const SPACES: Record<Space, { len: number; dark: number; level: number; early: number[] }> = {
