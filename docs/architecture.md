@@ -15,6 +15,7 @@ src/
   gfx/art_hunter.ts the twins as form-shaded puppets: one skeleton and set of poses, a `Look` each (Anzel's coat and short hair, Vesna's skirt, thigh boots and ponytail)
   gfx/art_hound.ts  Gnarlfang (flayed and cinder forms) as a form-shaded puppet: a Pose, IK legs, looping animations. Preview on /bosses.html
   gfx/form.ts       FormCanvas: form shading for big sprites (volumes, material ramps, contact shadows, rim light, tinted outline)
+  gfx/fire.ts       flames and glowing cracks for form-shaded figures (Gnarlfang's cinder form, the Colossus knight)
   gfx/art_wyrm.ts   the Ossuary Wyrm: skull and vertebrae drawn once per heading (32), so the boss never rotates a sprite. Sheets `wyrm` and `wyrmBody`
   gfx/art_bellmother.ts the Bell-Mother as a jointed puppet: a skeleton, a Pose, and animations that are poses computed from a clock
   gfx/art_items.ts  item icons, pickups, candle/torch/save altar/lever/sign sheet (re-exports art_effects.ts)
@@ -207,3 +208,9 @@ World flags in use: `crypt_drained` (Flooded Crypt lever), `pass_buried` (the av
 - To add a speaker: draw it in `portraits_cast.ts` or `portraits_beasts.ts`, add it in `art_portraits.ts`, and give it `_blink` and `_talk` versions. The trial bosses' faces still come from their puppets through `bust()` (`gfx/puppet.ts`), now cut at 96x96.
 - An item's icon is a frame name in `buildItemSheet`; give a new item its own. Extra frames play while it lies in the world, and menus show the first.
 - `FX.burst` honors `SheetBuilder.smooth`: in-betweens play faster, so the effect lasts as long as before. A burst holds its last frame until its life ends, so that frame must still show something. The sprite shader has no half transparency inside a frame.
+
+## Added in 0.38.0 (the four big bosses)
+
+- `gfx/fire.ts`: `flames(...)` draws a tongue-by-tongue fire from one point to another, moved by a `clock`; `cracks(...)` draws molten seams in a crust. Both take a `FormCanvas`, so the fire sits in front of or behind the parts of a figure.
+- `buildSheet` (`gfx/view.ts`) keeps a sheet's texture at most 4096 px wide, whatever the cell size.
+- `UI.drawFrame` measures the part of a cell an animation really fills (cached), then centers it and shrinks it to fit the bestiary box. A boss may have a cell far bigger than its body.

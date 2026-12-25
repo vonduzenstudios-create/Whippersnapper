@@ -1557,7 +1557,7 @@ export class UI {
     const sheet = g.enemySheet(k);
     if (seen && sheet) {
       const anim = sheet.anims[e.portrait] || [0];
-      this.drawFrame(sheet, anim[Math.floor(this.t / 10) % anim.length], dx + 3, y + 25, 80, 56);
+      this.drawFrame(sheet, anim, Math.floor(this.t / 10) % anim.length, dx + 3, y + 25, 80, 56);
     } else drawBigText(c, '?', dx + 43, y + 40, 3, '#4a3a50', '#000');
     // stats column
     const stats: [string, string][] = [
@@ -1589,16 +1589,35 @@ export class UI {
     wrapText(desc, Math.floor((w - 20) / 6)).slice(0, 3).forEach((line, i) => drawText(c, line, x + 10, y + 172 + i * 11, seen ? PALE : DIM));
   }
 
-  /** Draw one sprite-sheet frame centered in a box, scaled up by whole pixels when it fits. */
-  drawFrame(sheet: Sheet, idx: number, bx: number, by: number, bw: number, bh: number) {
-    const img = sheet.tex.image as HTMLCanvasElement;
-    const sx = (idx % sheet.cols) * sheet.cw, sy = Math.floor(idx / sheet.cols) * sheet.ch;
-    const s = Math.max(1, Math.floor(Math.min(bw / sheet.cw, bh / sheet.ch)));
-    // crop frames bigger than the box so they never spill out
-    const cw = Math.min(sheet.cw, bw / s), ch = Math.min(sheet.ch, bh / s);
-    const cx = sx + (sheet.cw - cw) / 2, cy = sy + (sheet.ch - ch) / 2;
-    this.ctx.drawImage(img, cx, cy, cw, ch, Math.round(bx + (bw - cw * s) / 2), Math.round(by + (bh - ch * s) / 2), cw * s, ch * s);
+  /**
+   * Draw one frame of an animation centered in a box, scaled up by whole pixels when it fits.
+   * What is measured is the part of the cell the animation really fills (bosses stand in big,
+   * mostly empty cells). Anything bigger than the box is shrunk to show all of it.
+   */
+  drawFrame(sheet: Sheet, anim: number[], i: number, bx: number, by: number, bw: number, bh: number) {
+    const img = sheet.tex.image as HTMLCanvasElement, c = this.ctx;
+    const cell = (idx: number) => [(idx % sheet.cols) * sheet.cw, Math.floor(idx / sheet.cols) * sheet.ch];
+    let b = this.filled.get(anim);
+    if (!b) {
+      b = { x0: sheet.cw, y0: sheet.ch, x1: 0, y1: 0 };
+      for (const idx of anim) {
+        const [sx, sy] = cell(idx), d = img.getContext('2d')!.getImageData(sx, sy, sheet.cw, sheet.ch).data;
+        for (let y = 0; y < sheet.ch; y++) for (let x = 0; x < sheet.cw; x++) if (d[(y * sheet.cw + x) * 4 + 3]) {
+          b.x0 = Math.min(b.x0, x), b.x1 = Math.max(b.x1, x + 1), b.y0 = Math.min(b.y0, y), b.y1 = Math.max(b.y1, y + 1);
+        }
+      }
+      this.filled.set(anim, b);
+    }
+    const w = b.x1 - b.x0, h = b.y1 - b.y0, fit = Math.min(bw / w, bh / h), s = fit >= 1 ? Math.floor(fit) : fit;
+    if (w <= 0) return;
+    const [sx, sy] = cell(anim[i]);
+    c.imageSmoothingEnabled = s < 1;
+    c.imageSmoothingQuality = 'high';
+    c.drawImage(img, sx + b.x0, sy + b.y0, w, h, Math.round(bx + (bw - w * s) / 2), Math.round(by + (bh - h * s) / 2), Math.round(w * s), Math.round(h * s));
+    c.imageSmoothingEnabled = false;
   }
+  /** The part of its cell each animation fills, once measured (see drawFrame). */
+  private filled = new Map<number[], { x0: number; y0: number; x1: number; y1: number }>();
 
   drawControls(x: number, y: number, w: number) {
     const c = this.ctx, inp = this.g.input;
