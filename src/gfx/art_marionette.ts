@@ -177,24 +177,39 @@ const CUFF = ramp('#14060e', '#32101e', '#5a1a30', '#842a44');
 /** One gloved hand, fingers down. `curl` 0 = open, 1 = a fist; `spread` fans the fingers; `flat` lays it on the floor. */
 function hand(curl: number, spread: number, wig = 0): PixelCanvas {
   const f = new FormCanvas(120, 120);
-  f.limb(60, 0, 60, 26, 15, 13, CUFF); // the sleeve, running up out of the cell
-  f.limb(47, 26, 73, 26, 4, 4, GLOVE, 0.8);
+  f.cloth([[[42, -2], [44, 12], [43, 27]], [[60, -2], [60, 12], [60, 29]], [[78, -2], [76, 12], [77, 27]]], CUFF, { folds: 3 }); // the sleeve, running up out of the cell
   f.next();
-  f.ball(60, 46, 21, 19, GLOVE);
-  for (let i = 0; i < 3; i++) f.groove(46 + i * 9, 34, 48 + i * 9, 56, -0.12);
+  f.limb(47, 25, 73, 25, 4.6, 4.6, GLOVE, 0.8); // the shirt cuff, a gold link in it
+  f.ball(60, 25, 2.4, 2.4, JOINT);
+  f.next();
+  f.limb(60, 30, 60, 38, 11, 15, GLOVE);
+  f.ball(60, 46, 21, 18, GLOVE);
+  for (let i = 0; i < 3; i++) { // three stitched darts down the back of the glove
+    f.groove(47 + i * 12, 34, 45 + i * 14, 57, -0.2);
+    f.groove(48 + i * 12, 34, 46 + i * 14, 57, 0.12);
+  }
   for (let i = 0; i < 4; i++) {
-    const bx = 43 + i * 11.5, by = 60;
-    const a = (90 + (i - 1.5) * (5 + spread * 9) + Math.sin(wig + i) * 4 * (1 - curl)) * (Math.PI / 180);
-    const l1 = 17 * (1 - curl * 0.45), l2 = 15 * (1 - curl * 0.75);
-    const mx = bx + Math.cos(a) * l1, my = by + Math.sin(a) * l1;
+    const long = [0.86, 1.04, 1, 0.8][i], bx = 43 + i * 11.4, by = 59 + [0, 2, 2, -1][i];
+    const deg = 90 - (i - 1.5) * (4 + spread * 8) + Math.sin(wig + i) * 4 * (1 - curl), a = deg * (Math.PI / 180);
+    const pts: V[] = [[bx, by]], bend = curl * 58 + Math.sin(wig * 1 + i * 0.8) * 5; // three bones, folding under as it closes
+    for (let j = 0; j < 3; j++) {
+      const l = [14, 11, 8][j] * long * Math.max(0.24, Math.cos(((bend * j) * Math.PI) / 180) * (1 - curl * 0.35));
+      pts.push([pts[j][0] + Math.cos(a) * l, pts[j][1] + Math.sin(a) * l]);
+    }
+    f.shade(pts[0], pts[3], 7, -0.12);
     f.next();
-    f.limb(bx, by, mx, my, 5.4, 4.8, GLOVE);
-    f.limb(mx, my, mx + Math.cos(a) * l2 * (1 - curl), my + Math.sin(a) * l2 - curl * 5, 4.8, 4, GLOVE);
+    f.ball(bx, by, 6, 5.6, GLOVE); // the knuckle
+    f.tube(pts, 5.4, 4, GLOVE);
+    for (let j = 1; j < 3; j++) f.groove(pts[j][0] - 4, pts[j][1], pts[j][0] + 4, pts[j][1], -0.16);
+    f.groove(pts[0][0] - 1, pts[0][1] + 3, pts[2][0] - 1, pts[2][1], 0.1);
   }
   // the thumb comes across the palm as the hand closes
+  const ta = (152 - curl * 84) * (Math.PI / 180), t1: V = [41, 47], t2: V = [41 + Math.cos(ta) * 11, 47 + Math.sin(ta) * 11 + curl * 6], t3: V = [t2[0] + Math.cos(ta - 0.35) * 9, t2[1] + Math.sin(ta - 0.35) * 9];
+  f.shade(t1, t3, 8, -0.14);
   f.next();
-  const ta = (160 - curl * 80) * (Math.PI / 180);
-  f.limb(40, 48, 40 + Math.cos(ta) * 15, 48 + Math.sin(ta) * 15 + curl * 6, 5.6, 4.4, GLOVE);
+  f.ball(43, 47, 7.4, 8, GLOVE);
+  f.tube([t1, t2, t3], 6, 4, GLOVE);
+  f.groove(t2[0] - 2, t2[1] - 4, t2[0] + 2, t2[1] + 4, -0.16);
   return f.resolve({ rim: RIM, contour: 0.12 });
 }
 
@@ -217,6 +232,10 @@ export function buildStageProps(): SheetBuilder {
   f.limb(15, 16, 33, 16, 3, 3, JOINT, 0.8);
   f.ball(24, 12, 5, 4, SACK);
   for (let i = 0; i < 4; i++) f.groove(13 + i * 6, 24, 15 + i * 6, 48, i % 2 ? -0.14 : 0.1);
+  f.plate([[26, 32], [35, 31], [36, 40], [27, 42]], SACK, 0.6); // a patch, tacked on
+  for (const [x, y] of [[27, 33], [34, 32], [35, 39], [28, 41]]) f.dot(x, y, JOINT, 0.2);
+  f.next();
+  for (const y of [15, 17, 19]) f.limb(17, y, 31, y - 0.6, 1.1, 1.1, JOINT, 0.8); // rope wound round the neck
   b.add('bag', f.resolve({ rim: RIM }));
   return b;
 }

@@ -186,7 +186,7 @@ export function buildBaronSheet(): SheetBuilder {
 }
 
 export function baronPortrait(angry: boolean): PixelCanvas {
-  return bust((cell) => baron(pose(BASE, { mouth: angry ? 1 : 0, head: angry ? -6 : 2, a: -70, an1: 100, an2: 100, af1: 100, af2: 100 }), cell, 3.4), RIM);
+  return bust((cell) => baron(pose(BASE, { mouth: angry ? 1 : 0, head: angry ? -6 : 2, a: 158, an1: 100, an2: 100, af1: 100, af2: 100 }), cell, 3.4), RIM);
 }
 
 /** 48x48, centered: `bomb` (2, the fuse spitting), `keg` (4, rolling), `ball`, `stack` (the powder store), `powder` (a spilled line). */
@@ -204,11 +204,15 @@ export function buildBaronProps(): SheetBuilder {
   b.add('keg', ...[0, 1, 2, 3].map((i) => {
     // seen end-on as it rolls: staves round a head, the bung going round
     const f = new FormCanvas(48, 48), a = (i / 4) * Math.PI * 2;
-    f.ball(24, 24, 11, 11, WOOD, 0, 0.5);
+    f.ball(24, 24, 11.4, 11.4, IRON, 0, 0.7); // the hoop
     f.next();
-    f.ball(24, 24, 8, 8, WOOD, 0, 0.3);
+    f.ball(24, 24, 9.6, 9.6, WOOD, 0, 0.6);
+    f.next();
+    f.ball(24, 24, 7.6, 7.6, WOOD, 0, 0.35);
     for (let s = 0; s < 4; s++) f.groove(24, 24, 24 + Math.cos(a + s * 1.57) * 8, 24 + Math.sin(a + s * 1.57) * 8, -0.2);
-    f.ball(24 + Math.cos(a) * 5, 24 + Math.sin(a) * 5, 1.6, 1.6, IRON);
+    f.next();
+    f.ball(24 + Math.cos(a) * 5, 24 + Math.sin(a) * 5, 1.7, 1.7, IRON);
+    f.stroke(24 - Math.cos(a) * 5 - 1.6, 24 - Math.sin(a) * 5, 24 - Math.cos(a) * 5 + 1.6, 24 - Math.sin(a) * 5, RED, 0.8, 2); // a red brand: powder
     return f.resolve({ rim: RIM, ink: hex('#1a0e08') });
   }));
   const ball = new FormCanvas(48, 48);
@@ -217,8 +221,12 @@ export function buildBaronProps(): SheetBuilder {
   const st = new FormCanvas(48, 48);
   for (const [x, y] of [[13, 36], [35, 36], [24, 20]]) {
     st.next();
-    st.limb(x, y - 8, x, y + 6, 9.5, 9.5, WOOD, 0.8);
-    for (const dy of [-6, 4]) st.limb(x - 9, y + dy, x + 9, y + dy, 1, 1, IRON, 0.7);
+    st.poly([[x - 7.5, y - 9], [x + 7.5, y - 9], [x + 9.6, y - 1], [x + 7.5, y + 9], [x - 7.5, y + 9], [x - 9.6, y - 1]], WOOD, (px) => 0.3 + ((px - x) / 9) * 0.26 + (Math.abs(px - x) % 4 < 1 ? -0.16 : 0));
+    st.next();
+    st.ball(x, y - 9, 7.4, 2.2, WOOD, 0, 0.5); // the head
+    st.next();
+    for (const [dy, w] of [[-6, 8.4], [0, 9.6], [6, 8.4]]) st.limb(x - w, y + dy, x + w, y + dy, 1, 1, IRON, 0.9);
+    st.stroke(x - 2, y - 3, x + 2, y - 3, RED, 0.8, 2);
   }
   b.add('stack', st.resolve({ rim: RIM }));
   const pw = new PixelCanvas(48, 48);

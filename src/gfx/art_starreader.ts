@@ -151,7 +151,9 @@ export function buildOrreryProps(): SheetBuilder {
       if (i === 2) f.limb(6, 28, 42, 20, 1.6, 1.6, stopped ? ICE : GOLD, 0.5); // a ringed world
       f.next();
       f.ball(24, 24, r, r, stopped ? ICE : w);
-      for (let s = 0; s < 3; s++) f.groove(24 - r, 20 + s * 4, 24 + r, 18 + s * 4, s % 2 ? 0.12 : -0.14);
+      for (let s = 0; s < 5; s++) f.groove(24 - r, 17 + s * 3.4, 24 + r, 15 + s * 3.4, s % 2 ? 0.14 : -0.16);
+      for (const [x, y] of [[20, 27], [28, 22], [25, 30]]) f.shade([x, y], [x + 1, y], 2.2, -0.2);
+      f.shade([24 - r, 24 + r], [24 - r * 0.4, 24 + r], r * 0.9, -0.24); // its night side
       f.next();
       f.limb(24 - r - 3, 24, 24 + r + 3, 24, 0.8, 0.8, GOLD, 0.5); // the brass arm that carries it
       return f.resolve({ rim: RIM });
@@ -163,7 +165,11 @@ export function buildOrreryProps(): SheetBuilder {
     f.ball(24, 24, 15, 15, GOLD, 0, 0.5);
     f.next();
     f.ball(24, 24, 11, 11, lit > 0 ? STAR : ROBE, 0, 0.7);
-    if (lit > 0) f.disc(24, 24, 5 + lit * 3, STAR, 0.6 + lit * 0.4);
+    if (lit > 0) {
+      f.disc(24, 24, 5 + lit * 3, STAR, 0.6 + lit * 0.4);
+      for (let i = 0; i < 8; i++) f.stroke(24 + Math.cos(i * 0.785) * 4, 24 + Math.sin(i * 0.785) * 4, 24 + Math.cos(i * 0.785) * 10, 24 + Math.sin(i * 0.785) * 10, STAR, 1);
+    }
+    for (let i = 0; i < 12; i++) f.dot(24 + Math.cos(i * 0.524) * 13, 24 + Math.sin(i * 0.524) * 13, DARK, 0.6); // the bezel's screws
     if (cracked) for (const [x, y] of [[16, 18], [30, 16], [33, 31], [18, 32]]) f.groove(24, 24, x, y, 0.4);
     return f.resolve({ rim: RIM });
   };

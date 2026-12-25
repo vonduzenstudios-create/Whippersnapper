@@ -173,7 +173,7 @@ export function buildCastellanSheet(): SheetBuilder {
 }
 
 export function castellanPortrait(angry: boolean): PixelCanvas {
-  return bust((cell) => castellan(pose(BASE, { mouth: angry ? 1 : 0, head: angry ? -6 : 0, an1: 100, an2: 100, a: -86, b: 30, c: angry ? 140 : 20 }), cell, 3.6), RIM);
+  return bust((cell) => castellan(pose(BASE, { mouth: angry ? 1 : 0, head: angry ? -6 : 0, an1: 100, an2: 100, a: 96, b: 30, c: angry ? 140 : 20 }), cell, 3.6), RIM);
 }
 
 // ---------------------------------------------------------------- the clock tower's props
@@ -184,25 +184,38 @@ export function buildCastellanProps(): SheetBuilder {
   const TEETH = 12;
   b.add('gear', ...Array.from({ length: 8 }, (_, i) => {
     const f = new FormCanvas(64, 64), turn = ((i / 8) * 360) / TEETH;
-    for (let t = 0; t < TEETH; t++) {
-      const a = (turn + (t * 360) / TEETH) * DEG;
-      f.limb(32 + Math.cos(a) * 20, 32 + Math.sin(a) * 20, 32 + Math.cos(a) * 28, 32 + Math.sin(a) * 28, 4, 3, BRASS, 0.7);
+    for (let t = 0; t < TEETH; t++) { // teeth, square cut
+      const a = (turn + (t * 360) / TEETH) * DEG, c = Math.cos(a), s = Math.sin(a);
+      const at = (r: number, w: number): V => [32 + c * r - s * w, 32 + s * r + c * w];
+      f.plate([at(20, -4.2), at(29, -3), at(29, 3), at(20, 4.2)], BRASS, 0.7);
     }
-    f.ball(32, 32, 23, 23, BRASS, 0, 0.5);
     f.next();
-    f.ball(32, 32, 15, 15, STEEL, 0, 0.4);
-    for (let s = 0; s < 4; s++) {
-      const a = (turn * 3 + s * 90) * DEG;
-      f.limb(32, 32, 32 + Math.cos(a) * 15, 32 + Math.sin(a) * 15, 2.4, 2.4, BRASS, 0.8);
+    f.ball(32, 32, 24, 24, BRASS, 0, 0.62);
+    f.next();
+    f.ball(32, 32, 18.5, 18.5, INK, 0, 0.2); // the open middle, crossed by spokes
+    for (let s = 0; s < 5; s++) {
+      const a = (turn * 2.4 + s * 72) * DEG, b = a + 0.2;
+      f.next();
+      f.limb(32 + Math.cos(a) * 4, 32 + Math.sin(a) * 4, 32 + Math.cos(b) * 20, 32 + Math.sin(b) * 20, 2.6, 3.6, BRASS, 0.9);
     }
-    f.ball(32, 32, 5, 5, BRASS);
+    f.next();
+    f.ball(32, 32, 8, 8, STEEL);
+    f.next();
+    f.ball(32, 32, 3.4, 3.4, BRASS);
+    for (let s = 0; s < 12; s++) f.dot(32 + Math.cos(s * 0.524 + turn * DEG) * 21.4, 32 + Math.sin(s * 0.524 + turn * DEG) * 21.4, INK, 0.6); // rivets
     return f.resolve({ rim: RIM });
   }));
   const f = new FormCanvas(64, 64);
-  f.poly([[8, 34], [56, 34], [44, 54], [32, 60], [20, 54]], STEEL, (x, y) => 0.3 + (y - 34) * 0.022 + (x % 7) * 0.012); // the blade under the weight
+  // the blade under the weight: dark at the socket, a bright crescent of an edge
+  f.poly([[6, 32], [58, 32], [52, 46], [42, 56], [32, 60], [22, 56], [12, 46]], STEEL, (x, y) => { const d = Math.hypot(x - 32, (y - 26) * 0.95); return d > 29 ? 0.95 : 0.18 + d * 0.014; });
   f.next();
-  f.ball(32, 26, 16, 16, BRASS, 0, 0.7);
-  f.ball(32, 26, 8, 8, STEEL, 0, 0.6);
+  f.ball(32, 26, 17, 17, BRASS, 0, 0.8);
+  for (let i = 0; i < 16; i++) f.dot(32 + Math.cos(i * 0.393) * 14.6, 26 + Math.sin(i * 0.393) * 14.6, INK, 0.7);
+  f.next();
+  f.ball(32, 26, 11, 11, STEEL, 0, 0.7);
+  for (let i = 0; i < 8; i++) f.stroke(32 + Math.cos(i * 0.785) * 5, 26 + Math.sin(i * 0.785) * 5, 32 + Math.cos(i * 0.785) * 9, 26 + Math.sin(i * 0.785) * 9, BRASS, 0.8);
+  f.next();
+  f.ball(32, 26, 4, 4, BRASS);
   f.dot(32, 26, GLOW, 0.9);
   b.add('bob', f.resolve({ rim: RIM }));
   return b;

@@ -92,7 +92,7 @@ export function buildSaintSheet(): SheetBuilder {
 }
 
 export function saintPortrait(angry: boolean): PixelCanvas {
-  return bust((cell) => saint(pose(BASE, { mouth: angry ? 1 : 0, head: angry ? -8 : 0, an1: 100, an2: 100, af1: 100, af2: 100, b: angry ? 1 : 0.3 }), cell, 3.6), RIM, -8);
+  return bust((cell) => saint(pose(BASE, { mouth: angry ? 1 : 0, head: angry ? -8 : 0, an1: 100, an2: 100, af1: 100, af2: 100, b: angry ? 1 : 0.3 }), cell, 3.3), RIM, -5);
 }
 
 /** 48x48, centered: `lit` (4 frames, the coals pulsing), `out` (cold, a thread of smoke). */
@@ -100,17 +100,26 @@ export function buildSaintProps(): SheetBuilder {
   const b = new SheetBuilder(48, 48, 24, 26);
   const censer = (heat: number) => {
     const f = new FormCanvas(48, 48);
-    f.limb(24, 2, 24, 12, 1, 1, GOLD);
-    f.limb(18, 13, 30, 13, 2, 2, GOLD, 0.8);
-    f.ball(24, 26, 11, 12, GOLD);
-    f.limb(18, 38, 30, 38, 2.4, 2.4, GOLD, 0.8);
+    for (const x of [15, 33]) f.limb(24, 2, x, 15, 0.6, 0.6, GOLD); // three chains to one ring
+    f.limb(24, 2, 24, 9, 0.6, 0.6, GOLD);
     f.next();
-    // pierced slots: the fire inside shows through
+    f.ball(24, 11.5, 3, 3, GOLD);
+    f.poly([[17, 18], [20, 13], [28, 13], [31, 18]], GOLD, (x) => 0.35 + (x - 17) * 0.035); // the lid
+    f.next();
+    f.ball(24, 27, 11.5, 10.5, GOLD);
+    // pierced arches: the fire inside shows through
+    f.next();
     for (let i = 0; i < 5; i++) {
-      const x = 16 + i * 4;
-      if (heat >= 0) f.limb(x, 21 + (i % 2) * 2, x, 30 - (i % 2) * 2, 1.2, 1.2, EMBER, 0.5, () => heat * 0.4 - (i % 2) * 0.12);
-      else f.limb(x, 21 + (i % 2) * 2, x, 30 - (i % 2) * 2, 1.2, 1.2, DARK, 0.5);
+      const x = 15.6 + i * 4.2, h = 4.6 - Math.abs(i - 2) * 1.1, m = heat >= 0 ? EMBER : DARK;
+      f.limb(x, 26 - h, x, 27 + h * 0.8, 1.3, 1.3, m, 0.3, (t) => (heat >= 0 ? heat * 0.5 - 0.5 + t * 0.4 : -0.3));
     }
+    f.next();
+    f.limb(12.6, 20, 35.4, 20, 1.5, 1.5, GOLD, 0.9);
+    f.limb(14.6, 33.6, 33.4, 33.6, 1.3, 1.3, GOLD, 0.9);
+    for (let i = 0; i < 6; i++) f.dot(14 + i * 4, 20, i % 2 ? STOLE : GOLD, 0.95);
+    f.next();
+    f.limb(24, 37, 24, 40, 2.6, 1.6, GOLD);
+    f.limb(18.5, 42, 29.5, 42, 1.5, 1.5, GOLD, 0.8);
     return f.resolve({ rim: RIM });
   };
   b.add('lit', censer(0.2), censer(0.6), censer(1), censer(0.6));

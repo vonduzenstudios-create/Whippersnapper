@@ -156,7 +156,7 @@ World flags in use: `crypt_drained` (Flooded Crypt lever), `pass_buried` (the av
 ## Added in 0.19.0
 
 - One file per boss: `game/boss_leviathan.ts`, `boss_gorgon.ts`, `boss_yeti.ts`, `boss_colossus.ts` (the armor and the `FurnaceHeart` inside it), `boss_mirror.ts`, `boss_archivist.ts`, on `boss_base.ts` (`BossBase`, `Target`, `Beam`, `prop()`). `bosses_west.ts` and `bosses_deep.ts` are gone. `bellmother.ts` now extends `BossBase` too.
-- `gfx/art_bosses2.ts`: the redrawn boss sheets, `relief()` (edge lighting for flat shapes), and the `props` and `tallprops` sheets.
+- Boss art: `gfx/art_colossus.ts`, `gfx/art_archivist.ts`, and `gfx/art_props.ts` for the `props` and `tallprops` sheets. The Leviathan, Ysolde and Rimehide share their art with the reworks below (`art_lockwyrm.ts`, `art_stonebride.ts`, `art_rimehide.ts`).
 - `backdrops.ts`: after the theme's switch, a second switch on `room.def.id` adds each boss arena's own layers.
 - One boss id can span two rooms: `BOSSES.colossus.make` returns the `Colossus` in `fg_forge` and the `FurnaceHeart` in `fg_heart`. The defeat flag is set only when the heart dies.
 
@@ -168,3 +168,14 @@ World flags in use: `crypt_drained` (Flooded Crypt lever), `pass_buried` (the av
 - `startBossTest` (`game/test_chamber.ts`) loads a trial chamber off the map: `TRIAL_ROOMS[id] || BOSSES[id]?.trial`. None of these rooms is in `buildRooms()`.
 - Mini-bosses (0.31.0): `game/minis/kit.ts` (`MiniBoss`, `Bit` for puddles, clouds, spikes and coins), `minis/humans.ts`, `minis/beasts.ts`; art `gfx/minis/*.ts` with `gfx/minis/index.ts` (`MINI_ART`). `tools/render_sheets.ts` renders any of their sheets to a PNG contact sheet (usage in its header).
 - The camera (`Game.updateCamera`) frames the hero and the boss together, pulling back as far as it must (capped at 2.2x). `Boss.camFree` opts out, `Boss.camZoom` asks for a little extra. `Game.musicDuck` is the song's base volume, which the Bell-Mother lowers while she sings.
+
+## Added in 0.35.0 (drawing with surfaces)
+
+`gfx/form.ts` and `gfx/puppet.ts` grew the tools every figure is now drawn with:
+
+- `made(surface, ...hexes)` is a `ramp` that knows its surface (`fur`, `scales`, `cloth`, `metal`, `stone`, `bone`, `wood`, `hide`, `feathers`), which sets its texture and shine.
+- `FormCanvas.cloth(strands, ...)` hangs a sheet of cloth between strands (make them with `strand()`), with folds, a hem and a lining. The lining shows when the strands run right to left, so swap their order to turn the cloth round.
+- `pelt` (tufts of fur along a limb), `plate` (a bulging armor plate with an edge), `tube` (a bent limb), `stamp` (a small detail typed out as rows of letters), `shade` (a soft shadow).
+- `Rig` has whole body parts: `muscle`, `shoe`, `fist`, `plateLeg`, `plateArm`, `pauldron`, `visage` (a face), `robe`, `sleeve`.
+- Call `next()` before a small detail that sits on a bigger shape, or the bigger shape's height hides it.
+- To look at a sheet without starting the game: `npm run -s sheets -- out.png 3 mini:lycan` (the header of `tools/render_sheets.ts` explains the rest).

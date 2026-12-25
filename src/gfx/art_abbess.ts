@@ -154,7 +154,7 @@ export function buildAbbessSheet(): SheetBuilder {
 }
 
 export function abbessPortrait(angry: boolean): PixelCanvas {
-  return bust((cell) => abbess(pose(BASE, { mouth: angry ? 1 : 0, head: angry ? -6 : 4, c: angry ? 1 : 0.5, an1: 100, an2: 100, af1: 100, af2: 100, a: 100, b: 0.1 }), cell, 3.6), RIM);
+  return bust((cell) => abbess(pose(BASE, { mouth: angry ? 1 : 0, head: angry ? -6 : 4, c: angry ? 0.4 : 0.1, an1: 100, an2: 100, af1: 100, af2: 100, a: 100, b: 0.1 }), cell, 3.6), RIM);
 }
 
 /** 48x56, centered: `heart` (2, beating), `dead`, `wall` (2, a column of briar), `curtain` (whole, burnt), `patch` (thorns on the floor). */
@@ -166,7 +166,13 @@ export function buildGlasshouseProps(): SheetBuilder {
     f.next();
     f.ball(20, 26, r * 0.72, r * 0.8, m);
     f.ball(28, 26, r * 0.72, r * 0.8, m);
-    f.limb(24, 28, 24, 36 + beat, r * 0.6, 1, m);
+    f.limb(24, 28, 24, 37 + beat, r * 0.66, 1, m);
+    f.next();
+    f.tube([[22, 19], [21, 15], [23, 12]], 2, 1.3, m); // the vessels cut short, and veins over it
+    f.tube([[27, 19], [29, 14]], 1.7, 1.2, m);
+    for (const [x0, y0, x1, y1] of [[23, 20, 20, 28], [20, 28, 23, 35], [27, 21, 29, 29], [20, 27, 15, 29]]) f.groove(x0, y0, x1, y1, dead ? -0.3 : -0.24);
+    if (!dead) f.groove(17, 22, 19, 20, 0.3);
+    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) f.stroke(24 + s * (9 + i * 2), 24 + i * 6, 24 + s * (13 + i), 22 + i * 7, THORN, 0.8); // thorns round it
     if (dead) for (const x of [19, 27]) f.groove(x, 20, x + 2, 36, -0.3);
     return f.resolve({ rim: RIM });
   };

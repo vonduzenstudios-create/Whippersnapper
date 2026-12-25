@@ -243,7 +243,7 @@ export function buildMawtoadSheet(): SheetBuilder {
 }
 
 export function mawtoadPortrait(angry: boolean): PixelCanvas {
-  return bust((cell) => mawtoad(pose(BASE, { mouth: angry ? 1 : 0, throat: angry ? 1 : 0.4, ox: -22 }), cell, 2.4), RIM, 6);
+  return bust((cell) => mawtoad(pose(BASE, { mouth: angry ? 1 : 0, throat: angry ? 1 : 0.4, ox: -14 }), cell, 2), RIM, -8);
 }
 
 /** 48x80, anchored bottom middle: `pod` (2, a gas pod swaying on its reed), `reed` (bare), `fallen` (the pod on the mud), `stump` (thorns). */

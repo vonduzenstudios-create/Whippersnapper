@@ -240,11 +240,23 @@ export function buildSickle(): SheetBuilder {
 /** The harvest moon (112x112, centered): huge, low and red. */
 export function buildMoon(): SheetBuilder {
   const b = new SheetBuilder(112, 112, 56, 56), p = new PixelCanvas(112, 112);
-  p.circle(56, 56, 54, hex('#3a0c10'));
-  p.circle(56, 56, 50, hex('#8a1c18'));
-  p.circle(54, 54, 46, hex('#b83424'));
-  p.circle(50, 50, 38, hex('#d0503a'));
-  for (const [x, y, r] of [[40, 40, 9], [66, 52, 12], [48, 72, 7], [76, 30, 5], [30, 62, 5]]) p.circle(x, y, r, hex('#a82c20'));
+  const RED = ['#2a080e', '#4e1014', '#7c1c1a', '#a42c22', '#c4442e', '#dc6440', '#ee8c5c'].map((c) => hex(c));
+  const craters = [[40, 40, 9], [66, 52, 12], [48, 74, 7], [78, 30, 5], [30, 62, 5], [70, 78, 6], [54, 24, 4], [86, 58, 4], [36, 84, 3], [58, 40, 3]];
+  const seas = [[44, 54, 20], [70, 40, 15], [62, 70, 17], [34, 34, 10]];
+  for (let y = 0; y < 112; y++)
+    for (let x = 0; x < 112; x++) {
+      const d = Math.hypot(x - 56, y - 56);
+      if (d > 54) continue;
+      const z = Math.sqrt(1 - (d / 55) ** 2);
+      let l = 0.2 + 0.62 * (z * 0.62 - (x - 56) / 200 - (y - 56) / 170 + 0.16);
+      for (const [cx, cy, r] of seas) l -= 0.13 * Math.max(0, 1 - (Math.hypot(x - cx, y - cy) + Math.sin(x * 0.5) * 2 + Math.cos(y * 0.43) * 2) / r) ** 0.5;
+      for (const [cx, cy, r] of craters) {
+        const q = Math.hypot(x - cx, y - cy) / r;
+        if (q < 1) l += -0.1 + (q > 0.72 ? ((x - cx + y - cy) / r) * 0.12 : ((cx - x + cy - y) / r) * 0.05);
+      }
+      const v = l * 9.6 + ((x + y) % 2) * 0.3; // a touch of dither between the bands
+      p.set(x, y, RED[Math.max(0, Math.min(6, Math.floor(v)))]);
+    }
   b.add('moon', p);
   return b;
 }
