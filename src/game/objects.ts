@@ -28,8 +28,13 @@ export class Candle extends Ent {
   onHit(g: Game) {
     this.dead = true;
     g.audio.play('candle');
-    g.fx.burst(this.x, this.y - 6, 'burst', 1);
-    g.fx.burst(this.x, this.y - 6, 'ember', 5, 2, { speed: 1.5, grav: 0.05, life: 30 });
+    // the glass bursts and the flame goes out with a last puff of sparks
+    const fx = g.impact.fx, a = Math.atan2(g.contact.dy, g.contact.dx);
+    g.impact.landed = true;
+    fx.star(this.x, this.y - 6, 20, [1, 0.7, 0.3], 8);
+    fx.sparks(this.x, this.y - 6, 12, a - 0.4, 0.9, 4, [1, 0.6, 0.2], 0.05);
+    fx.chips(this.x, this.y - 6, 7, a - 0.5, 0.9, 3.2, [[0.95, 0.9, 0.75], [0.7, 0.55, 0.25]]);
+    g.knock(g.contact.dx, g.contact.dy);
     const r = Math.random() * 100 - g.hunter.lck * 0.3;
     const drop = r < 4 ? 'potion' : r < 9 ? 'meat' : r < 22 ? 'heartB' : r < 34 ? 'gold' : 'heartS';
     const p = new Pickup(g, this.x, this.y - 6, drop, '', true);
@@ -614,7 +619,7 @@ export class Lever extends Ent {
     this.pulled = true;
     this.whipTarget = false;
     g.audio.play('lever');
-    g.fx.burst(this.x, this.y - 4, 'spark', 1, 2);
+    g.impact.clank(this.x, this.y - 4, true);
     g.shake(2, 10);
     g.setFlag(this.flag);
   }

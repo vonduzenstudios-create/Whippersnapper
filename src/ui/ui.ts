@@ -1,4 +1,6 @@
 // HUD, menus, title, map and end screens — all drawn on the 2D overlay canvas.
+import { SONGS } from '../audio/songs';
+import { SFX } from '../audio/sfx';
 import type { Game } from '../game/game';
 import { drawText, drawBigText, textWidth } from '../gfx/font';
 import { VW, VH, SCREEN_COLS, SCREEN_ROWS } from '../config';
@@ -39,6 +41,12 @@ const STAT_DOWN = '#ff5060'; // ...or fall
 /** The game-over menu. RETRY ROOM is a debug option (it rewinds to entering the room) and won't ship. */
 const GAMEOVER_OPTS = ['CONTINUE FROM LAST REST', 'RETRY ROOM (DEBUG)', 'RETURN TO TITLE'];
 
+/** Everything on the SOUND TEST list: 'hit_bone' reads as HIT BONE, 'levelUp' as LEVEL UP. */
+const SOUNDS = [
+  ...Object.keys(SONGS).map((id) => ({ id, song: true })),
+  ...Object.keys(SFX).filter((id) => id !== 'fart').map((id) => ({ id, song: false })), // the crouching secret stays one
+].map((s) => ({ ...s, name: s.id.replace(/([A-Z0-9]+)/g, ' $1').replace('_', ' ').toUpperCase() }));
+
 type PauseTab = 'status' | 'equip' | 'items' | 'relics' | 'bestiary' | 'map' | 'controls' | 'sound' | 'title';
 const TABS: { id: PauseTab; label: string }[] = [
   { id: 'status', label: 'STATUS' },
@@ -63,6 +71,9 @@ export class UI {
   titleControls = false;
   roomPick = false; // TEST ROOM: the room list is open
   roomSel = 0; // index into g.defs
+  /** SOUND TEST is open: everything there is to hear, songs first (see updateSoundPick). */
+  soundPick = false;
+  soundSel = 0;
   enemyPick: TestEntry[] | null = null; // TEST ENEMY: the enemy list, while it's open
   enemySel = 0;
   heroSel = 0; // character select: 0 = Vesna, 1 = Anzel
@@ -110,8 +121,10 @@ export class UI {
       'NEW GAME +', // the Drowned Abbey: a new story on its own map
       'TEST ROOM',
       'TEST ENEMY',
+      'SOUND TEST',
       'CONTROLS',
     ];
+    this.soundPick = false;
     this.titleSel = 0;
     this.titleControls = false;
     this.roomPick = false;
@@ -252,6 +265,7 @@ export class UI {
     }
     if (this.roomPick) return this.updateRoomPick();
     if (this.enemyPick) return this.updateEnemyPick();
+    if (this.soundPick) return this.updateSoundPick();
     if (inp.mUp) {
       this.titleSel = (this.titleSel + this.titleOpts.length - 1) % this.titleOpts.length;
       g.audio.play('menu');
@@ -276,7 +290,8 @@ export class UI {
       } else if (o === 'TEST ENEMY') {
         this.enemyPick = testEntries();
         this.enemySel = clamp(this.enemySel, 0, this.enemyPick.length - 1);
-      } else this.titleControls = true;
+      } else if (o === 'SOUND TEST') this.soundPick = true;
+      else this.titleControls = true;
       inp.flush();
     }
   }
@@ -324,6 +339,27 @@ export class UI {
       g.audio.play('confirm');
       this.enemyPick = null;
       startTest(g, list[this.enemySel].arg);
+      inp.flush();
+    }
+  }
+
+  /** SOUND TEST: up/down picks, left/right jumps a page, confirm plays it (a song keeps playing until another), cancel goes back. */
+  updateSoundPick() {
+    const g = this.g, inp = g.input, n = SOUNDS.length;
+    const step = inp.mUp ? -1 : inp.mDown ? 1 : inp.mLeft ? -ROOM_ROWS : inp.mRight ? ROOM_ROWS : 0;
+    if (step) this.soundSel = Math.abs(step) === 1 ? (this.soundSel + step + n) % n : clamp(this.soundSel + step, 0, n - 1);
+    const s = SOUNDS[this.soundSel];
+    if (inp.cancel) {
+      this.soundPick = false;
+      g.music.setIntensity(0);
+      g.music.play('title');
+      g.audio.play('cancel');
+      inp.flush();
+    } else if (inp.confirm) {
+      if (s.song) {
+        g.music.setIntensity(1); // the fight songs with their second-phase parts
+        g.music.play(s.id, 0.2);
+      } else g.audio.play(s.id);
       inp.flush();
     }
   }
@@ -536,10 +572,10 @@ export class UI {
       return;
     }
     if (tab === 'sound') {
-      // OPTIONS: music volume, effects volume, difficulty, HUD style
+      // OPTIONS: music volume, effects volume, difficulty, HUD style, shake
       if (inp.cancel) return back();
       if (inp.mUp || inp.mDown) {
-        this.sel = (this.sel + (inp.mDown ? 1 : 3)) % 4;
+        this.sel = (this.sel + (inp.mDown ? 1 : 4)) % 5;
         g.audio.play('menu');
       }
       const d = (inp.mRight ? 1 : 0) - (inp.mLeft ? 1 : 0);
@@ -548,6 +584,7 @@ export class UI {
         if (this.sel === 0) g.audio.setMusicVol(vol(g.audio.musicVol));
         else if (this.sel === 1) g.audio.setSfxVol(vol(g.audio.sfxVol));
         else if (this.sel === 2) h.difficulty = clamp(h.difficulty + d, 0, DIFFICULTIES.length - 1);
+        else if (this.sel === 4) g.setShakeScale(clamp(g.shakeScale + d * 0.5, 0, 1));
         else {
           const n = HUD_STYLES.length, k = HUD_STYLES.findIndex((s) => s.id === this.hudStyle);
           this.hudStyle = HUD_STYLES[(k + d + n) % n].id;
@@ -676,9 +713,12 @@ export class UI {
     const g = this.g, c = this.ctx, h = g.hunter;
     // damage numbers
     for (const d of g.dmgNums) {
-      const x = g.view.sx(d.x), y = g.view.sy(d.y) - Math.min(d.t, 20) * 0.6;
-      if (d.t > 40 && d.t % 4 < 2) continue;
-      drawText(c, d.v, x, y, d.c, '#000', 'center');
+      const x = g.view.sx(d.x), y = g.view.sy(d.y);
+      if (d.t > 36 && d.t % 4 < 2) continue;
+      // it bursts out a size too big and white-hot, then settles
+      const size = (d.big ? 2 : 1) + (d.t < 4 ? 1 : 0);
+      if (size > 1) drawBigText(c, d.v, x, y - size * 3, size, d.t < 3 ? '#ffffff' : d.c, '#000');
+      else drawText(c, d.v, x, y - 3, d.c, '#000', 'center');
     }
     if (g.state === 'play' || g.state === 'talk') for (const o of g.overlays) o(c);
     if (g.state === 'title' || g.state === 'intro') return;
@@ -810,12 +850,14 @@ export class UI {
     if (this.titleControls) return this.drawControlsCard(VW / 2 - 110, 116);
     if (this.roomPick) return this.drawRoomPick();
     if (this.enemyPick) return this.drawEnemyPick();
+    if (this.soundPick) return this.drawSoundPick();
     if (!g.audio.ctx) {
       if (this.t % 60 < 40) drawText(c, 'PRESS ANY KEY', VW / 2, 140, PALE, '#000', 'center');
     } else {
+      const step = Math.min(13, Math.floor((VH - 30 - 128) / (this.titleOpts.length - 1))); // a long menu closes up
       this.titleOpts.forEach((o, i) => {
         const sel = i === this.titleSel;
-        drawText(c, (sel ? '> ' : '  ') + o + (sel ? ' <' : '  '), VW / 2, 128 + i * 13, sel ? `rgb(255,${200 + pulse * 55},${120 + pulse * 80})` : DIM, '#000', 'center');
+        drawText(c, (sel ? '> ' : '  ') + o + (sel ? ' <' : '  '), VW / 2, 126 + i * step, sel ? `rgb(255,${200 + pulse * 55},${120 + pulse * 80})` : DIM, '#000', 'center');
       });
     }
     drawText(c, 'EVERY PIXEL AND NOTE GENERATED BY CODE', VW / 2, VH - 22, DIM, '#000', 'center');
@@ -858,6 +900,23 @@ export class UI {
     }
     drawText(c, 'UP/DOWN: ENEMY   LEFT/RIGHT: PAGE   CONFIRM: GO   CANCEL: BACK', VW / 2, VH - 24, DIM, '#000', 'center');
     drawText(c, 'F3 IN GAME OPENS THE ENEMY EDITOR', VW / 2, VH - 13, '#5a4a60', '#000', 'center');
+  }
+
+  drawSoundPick() {
+    const g = this.g, c = this.ctx;
+    c.fillStyle = 'rgba(0,0,0,0.6)';
+    c.fillRect(0, 0, VW, VH);
+    const w = 240, x = VW / 2 - w / 2, y = 8, rowH = 13;
+    this.panel(x, y, w, 30 + ROOM_ROWS * rowH);
+    drawText(c, `SOUND TEST  ${this.soundSel + 1}/${SOUNDS.length}`, VW / 2, y + 7, GOLD, '#000', 'center');
+    const top = clamp(this.soundSel - Math.floor(ROOM_ROWS / 2), 0, Math.max(0, SOUNDS.length - ROOM_ROWS));
+    for (let i = 0; i < ROOM_ROWS && top + i < SOUNDS.length; i++) {
+      const s = SOUNDS[top + i], sel = top + i === this.soundSel, ry = y + 22 + i * rowH;
+      drawText(c, (sel ? '> ' : '  ') + s.name, x + 10, ry, sel ? GOLD : PALE);
+      const on = s.song && g.music.current === s.id;
+      drawText(c, on ? 'PLAYING' : s.song ? 'MUSIC' : 'EFFECT', x + w - 8, ry, on ? GOLD : s.song ? '#e07060' : DIM, '#000', 'right');
+    }
+    drawText(c, 'UP/DOWN: PICK  LEFT/RIGHT: PAGE  CONFIRM: PLAY  CANCEL: BACK', VW / 2, VH - 14, DIM, '#000', 'center');
   }
 
   drawSelect() {
@@ -1544,7 +1603,11 @@ export class UI {
     drawText(c, (hsel ? '> ' : '  ') + 'HUD STYLE', x + 10, y + 106, hsel ? PALE : DIM);
     drawText(c, `< ${hud.name} >`, x + 90, y + 106, hsel ? GOLD : DIM);
     drawText(c, hud.desc, x + 22, y + 118, '#5a4a60');
-    drawText(c, 'LEFT / RIGHT TO ADJUST', x + 10, y + 142, DIM);
+    const ssel = this.focus === 'panel' && this.sel === 4, shake = this.g.shakeScale;
+    drawText(c, (ssel ? '> ' : '  ') + 'SHAKE', x + 10, y + 138, ssel ? PALE : DIM);
+    drawText(c, `< ${shake === 1 ? 'FULL' : shake ? 'HALF' : 'OFF'} >`, x + 90, y + 138, ssel ? GOLD : DIM);
+    drawText(c, 'SCREEN SHAKE AND GAMEPAD RUMBLE', x + 22, y + 150, '#5a4a60');
+    drawText(c, 'LEFT / RIGHT TO ADJUST', x + 10, y + 174, DIM);
   }
 
   // ---------------------------------------------------------------- map

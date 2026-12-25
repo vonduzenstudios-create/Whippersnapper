@@ -266,7 +266,7 @@ export class Hound extends Ent implements Boss {
           g.audio.play('roar');
           g.fx.burst(this.x, this.y, 'burst', 10, 26, { fps: 10 });
           g.fx.burst(this.x, this.y, 'smoke', 10, 30, { vy: -0.8, fps: 6, life: 70 });
-          g.music.play('boss', 0.1);
+          g.music.play(g.bossSong(), 0.1);
           g.banner = { text: 'Gnarlfang', sub: 'risen from its own ashes', t: 200 };
           this.set('rise');
         }
@@ -331,10 +331,10 @@ export class Hound extends Ent implements Boss {
     const real = this.pat === 'stun' ? Math.round(dmg * 1.5) : dmg;
     this.hp -= real;
     this.flashT = 8;
-    g.damageNumber(this.x, this.y - this.hh - 8, real, crit ? '#ffe040' : this.pat === 'stun' ? '#ffb060' : '#ffffff');
-    g.audio.play('bossHit');
-    g.fx.burst(this.x + sign(fromX - this.x) * 16, this.y - 4, 'spark', 1, 4);
-    if (kind === 'whip') g.hitstop(4);
+    g.damageNumber(this.x, this.y - this.hh - 8, real, crit ? '#ffe040' : this.pat === 'stun' ? '#ffb060' : '#ffffff', crit);
+    const last = this.hp <= 0 && this.form === 2;
+    g.impact.blow({ weight: kind === 'dangle' ? 'tap' : kind !== 'whip' ? 'light' : this.pat === 'stun' || g.player.finisher ? 'heavy' : 'full', mat: 'flesh', crit }, this);
+    if (last) g.impact.bossDown(this.x, this.y);
     if (this.phase === 1 && this.hp > 0 && this.hp <= this.maxHp / 2) {
       // half dead, it howls for its pack: a scene, ending on its howl (see 'howl')
       this.phase = 2;

@@ -171,12 +171,13 @@ export class AudioEngine {
   }
 
   /**
-   * Whoever acts next is here on screen: `x` from -1 (left edge) to 1 (right edge), beyond that
-   * out of sight. Every sound they make until the next call is placed there. Nothing = the middle.
+   * Whoever acts next is here on screen: `x` from -1 (left edge) to 1 (right edge), `y` the same
+   * from top to bottom, beyond that out of sight. Every sound they make until the next call is placed there. Nothing = the middle.
    */
-  from(x = 0) {
+  from(x = 0, y = 0) {
+    const far = Math.max(Math.abs(x), Math.abs(y));
     this.pan = Math.max(-1, Math.min(1, x)) * 0.65;
-    this.near = Math.abs(x) <= 1 ? 1 : Math.max(0.15, 1 - (Math.abs(x) - 1) * 0.75);
+    this.near = far <= 1 ? 1 : Math.max(0.15, 1 - (far - 1) * 0.75);
   }
 
   // ------------------------------------------------------------ sound effects

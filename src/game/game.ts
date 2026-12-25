@@ -19,6 +19,8 @@ import { Room, FURNITURE } from '../world/room';
 import { Player } from './player';
 import { Ent, HitKind, Boss } from './ent';
 import { BOSSES } from './bosses';
+import { Impact } from './impact';
+import { SPACE_OF } from '../audio/mix';
 import { FX } from './fx';
 import { Hunter } from './stats';
 import { Candle, Pickup, RingAnchor, Altar, EnemyShot, Lever, Sign, Merchant, WhipDrop, Warp } from './objects';
@@ -110,6 +112,19 @@ function variantSheet(base: Sheet, st: EnemyStats): Sheet {
   return base;
 }
 
+/** Bosses that fight to the second boss song, 'boss2'. */
+const SECOND_SONG = new Set(['bellmother', 'gorgon', 'gorgon2', 'mirror', 'archivist', 'marionette', 'stalker', 'starreader', 'reaper', 'abbess', 'saint']);
+// Like the volumes, how much the screen shakes is a setting of this browser, not of the save.
+const SHAKE_KEY = 'noa_shake';
+function loadShake() {
+  try {
+    const v = parseFloat(localStorage.getItem(SHAKE_KEY) ?? '1');
+    return v >= 0 && v <= 1 ? v : 1;
+  } catch {
+    return 1; // storage blocked
+  }
+}
+
 export class Game {
   view = new View();
   input = new Input();
@@ -161,7 +176,18 @@ export class Game {
   hitstopT = 0;
   shakeT = 0;
   shakeAmt = 0;
-  dmgNums: { x: number; y: number; v: string; c: string; t: number }[] = [];
+  /** Frames of slow motion left (a boss's last blow): only one tick in three moves the world. */
+  slowT = 0;
+  private shakeLen = 1;
+  /** The camera's spring: a blow knocks it off center and it swings back (see knock). */
+  private kick = { x: 0, y: 0, vx: 0, vy: 0 };
+  /** How much shake the player wants (OPTIONS > SHAKE): 1, 0.5 or 0. */
+  shakeScale = loadShake();
+  impact!: Impact;
+  /** Where the hero's weapon last touched something, the way it was going, and whether it was the whip. */
+  contact = { x: 0, y: 0, dx: 1, dy: 0, whip: false };
+  /** Damage numbers: they pop out of the wound, hop and fade. `big` ones (critical hits) are drawn double. */
+  dmgNums: { x: number; y: number; vx: number; vy: number; v: string; c: string; t: number; big: boolean }[] = [];
   msg = { text: '', t: 0 };
   banner = { text: '', sub: '', t: 0 };
   dialog: string[] = [];
@@ -257,6 +283,7 @@ export class Game {
     console.log(`[nocturne] sprites generated in ${(performance.now() - t0).toFixed(0)}ms`);
     this.buildEnemySheets();
     this.fx = new FX(this.view.sprites, { fx: this.sheets.fx, fire: this.sheets.fire });
+    this.impact = new Impact(this);
     this.defs = buildRooms();
     this.rebuildGrid();
     this.ui = new UI(this);
@@ -488,6 +515,9 @@ export class Game {
     this.view.roll = 0;
     if (this.player) this.player.mount = null;
     this.fx.clear();
+    this.impact.clear();
+    this.slowT = this.hitstopT = 0;
+    this.kick = { x: 0, y: 0, vx: 0, vy: 0 };
     this.dmgNums = [];
     this.view.clearWorld();
     this.room = new Room(def, (x, y) => this.tileOutside(x, y));
@@ -603,6 +633,9 @@ export class Game {
     this.findSaveDoors();
     // music: silence before a boss, the save theme at altars, otherwise the zone's song
     const song = ZONE_INFO[def.zone]?.music || '';
+    this.music.setIntensity(0);
+    this.audio.setSpace(SPACE_OF[def.zone] ?? 'hall');
+    if (bossAlive) this.music.prepare(this.bossSong());
     if (bossAlive) this.music.stop(1.2);
     else if (def.zone === 'pass') this.music.play(chasing ? 'chase' : 'pass');
     else if (def.save) this.music.play('save');
@@ -718,9 +751,9 @@ export class Game {
     this.tileTex!.needsUpdate = true;
     this.audio.play('crumble');
     const cx = tx * TILE + 8, cy = ty * TILE + 8;
-    this.fx.burst(cx, cy, 'smoke', 3, 6, { fps: 8, life: 30 });
-    this.fx.burst(cx, cy, 'dust', 4, 6, { speed: 2, grav: 0.2, life: 30 });
-    this.shake(2, 6);
+    this.fx.burst(cx, cy, 'smoke', 2, 6, { fps: 8, life: 30 });
+    this.impact.rubble(cx, cy);
+    this.shake(2, 8);
     if (Math.random() < 0.12) this.spawn(new Pickup(this, cx, cy, 'meat', '', true));
   }
 
@@ -762,27 +795,36 @@ export class Game {
       e.exposedT = 0;
     }
     const dmg = Math.max(1, Math.round(raw - def));
+    this.impact.landed = false;
     e.onHit?.(this, dmg, fromX, crit, kind);
+    // a lever, a candle, a hook: things that don't answer a blow themselves still get a spark
+    if (!this.impact.landed) this.impact.fx.star(this.contact.x, this.contact.y, 10, [1, 0.9, 0.6]);
   }
 
+  /** Hit whatever these points touch (the whip's links), once per hitId. Returns how many things it hit. */
   attackPoints(pts: [number, number][], r: number, hitId: number, base: number, fromX: number, kind: HitKind) {
+    let n = 0;
     for (const e of this.ents) {
       if (!e.whipTarget || e.dead || e.lastHit === hitId) continue;
-      let hit = false;
+      let at: [number, number] | null = null;
       const any = e as any;
       for (const [px, py] of pts) {
         if (any.hitAt ? any.hitAt(px, py, r) : Math.abs(px - e.x) < e.hw + r && Math.abs(py - e.y) < e.hh + r) {
-          hit = true;
+          at = [px, py];
           break;
         }
       }
-      if (hit) {
+      if (at) {
         e.lastHit = hitId;
-        const [px, py] = pts[pts.length - 1];
-        this.fx.burst((px + e.x) / 2, (py + e.y) / 2, 'spark', 1, 2);
+        // the blow shows a little way into the target, not on its outline
+        const [x0, y0] = pts[0], [x1, y1] = pts[pts.length - 1], d = Math.hypot(x1 - x0, y1 - y0) || 1;
+        const dx = (x1 - x0) / d, dy = (y1 - y0) / d, into = Math.min(8, e.hw);
+        this.contact = { x: at[0] + dx * into, y: at[1] + dy * into, dx, dy, whip: true };
         this.dealHit(e, base, fromX, kind);
+        n++;
       }
     }
+    return n;
   }
 
   /** Hit everything overlapping box `b` (once per hitId). Returns how many things it hit. */
@@ -793,6 +835,7 @@ export class Game {
       const any = e as any;
       if (any.hitBox ? any.hitBox(b) : overlap(b, e)) {
         e.lastHit = hitId;
+        this.contact = { x: clamp(b.x, e.x - e.hw, e.x + e.hw), y: clamp(b.y, e.y - e.hh, e.y + e.hh), dx: Math.sign(e.x - fromX) || 1, dy: 0, whip: false };
         this.dealHit(e, base, fromX, kind);
         n++;
       }
@@ -800,8 +843,8 @@ export class Game {
     return n;
   }
 
-  damageNumber(x: number, y: number, v: number | string, c: string) {
-    this.dmgNums.push({ x, y, v: String(v), c, t: 0 });
+  damageNumber(x: number, y: number, v: number | string, c: string, big = false) {
+    this.dmgNums.push({ x, y, vx: rand(-0.9, 0.9), vy: big ? -2.6 : -1.9, v: String(v), c, t: 0, big });
   }
   message(text: string, frames = 120) {
     this.msg = { text, t: frames };
@@ -855,23 +898,45 @@ export class Game {
     });
   }
   shake(amt: number, frames: number) {
-    if (amt >= this.shakeAmt || this.shakeT <= 0) {
+    // it dies away over its length, so compare with what's left of the one that's running
+    if (amt >= this.shakeAmt * (this.shakeT / this.shakeLen)) {
       this.shakeAmt = amt;
-      this.shakeT = frames;
+      this.shakeT = this.shakeLen = frames;
     }
   }
   hitstop(frames: number) {
     this.hitstopT = Math.max(this.hitstopT, frames);
+  }
+  setShakeScale(v: number) {
+    this.shakeScale = v;
+    try {
+      localStorage.setItem(SHAKE_KEY, String(v));
+    } catch {
+      // storage blocked: it lasts until the page closes
+    }
+  }
+  /** Knock the camera along a blow; it springs back by itself. */
+  knock(dx: number, dy: number) {
+    this.kick.vx += dx * 0.55;
+    this.kick.vy += dy * 0.55;
+  }
+  slowmo(frames: number) {
+    this.slowT = Math.max(this.slowT, frames);
   }
   levelUp() {
     this.audio.play('levelUp');
     this.message(`LEVEL UP!  LV ${this.hunter.level}`, 150);
     this.fx.burst(this.player.x, this.player.y, 'star', 20, 14, { vy: -1, life: 50, fade: true, glow: 1 });
   }
+  /** Which of the two fight songs this room's boss gets: the deep, crooked ones get the crooked song. */
+  bossSong() {
+    return SECOND_SONG.has(this.room.def.boss || '') ? 'boss2' : 'boss';
+  }
   /** Boss music and name banner. Bosses call this when their entrance finishes. */
   bossIntro() {
     const info = BOSSES[this.room.def.boss || ''];
-    this.music.play('boss', 0.1);
+    this.music.setIntensity(0);
+    this.music.play(this.bossSong(), 0.1);
     if (info) this.banner = { text: info.name, sub: info.sub, t: 220 };
   }
   /** Flip a persistent world switch (levers). Drains water and opens gates tied to it. */
@@ -1066,6 +1131,7 @@ export class Game {
   tick() {
     this.frame++;
     this.input.update();
+    this.audio.muffle(this.state === 'pause' || this.state === 'map' || this.state === 'shop');
     switch (this.state) {
       case 'title':
       case 'select':
@@ -1125,20 +1191,35 @@ export class Game {
       if (--this.freezeT === 0) this.endFreeze();
       return;
     }
-    if (this.hitstopT > 0) {
-      this.hitstopT--;
+    // a hit-stop (or two ticks in three of slow motion): bodies hold still, but the sparks,
+    // the camera's jolt and the numbers don't, and presses are kept for the next moving frame
+    const held = this.hitstopT > 0;
+    if (held) this.hitstopT--;
+    else if (this.slowT > 0) this.slowT--;
+    if (held || this.slowT % 3 > 0) {
+      inp.remember();
+      if (this.flashWhite > 0) this.flashWhite--;
+      if (this.fadeFlash > 0) this.fadeFlash--;
+      this.impact.update(held);
+      this.tickNumbers();
+      this.updateShake();
       return;
     }
+    inp.recall();
     this.hunter.time++;
     this.hint = '';
     this.testTick?.();
+    this.hear(p);
     p.update();
     if (this.drainT > 0) this.updateDrain();
     if (this.room.def.tide && !this.tideHold) this.updateTide();
     for (let i = 0; i < this.ents.length; i++) {
       const e = this.ents[i];
-      if (!e.dead) e.update(this);
+      if (e.dead) continue;
+      this.hear(e); // whatever sound it makes comes from where it is
+      e.update(this);
     }
+    this.hear(p);
     // the raised shield stops physical shots that fly into it from the side it faces
     if (p.guarding) {
       const sb = p.shieldBox();
@@ -1184,7 +1265,8 @@ export class Game {
       }
     this.updateSaveAura();
     this.fx.update();
-    // boss trigger
+    this.impact.update(false);
+    if (this.boss && !this.boss.dead) this.music.setIntensity(this.boss.phase >= 2 ? 1 : 0);
     // boss trigger: once the hero is a few tiles inside the arena
     const rd = this.room.def;
     if (rd.boss && !this.boss && !this.hunter.beaten(rd.boss) && p.x > 72 && p.x < this.room.W - 72 && p.y > 48) this.startBoss();
@@ -1200,10 +1282,23 @@ export class Game {
     this.updateCamera();
     if (this.msg.t > 0) this.msg.t--;
     if (this.banner.t > 0) this.banner.t--;
-    for (const d of this.dmgNums) d.t++;
-    this.dmgNums = this.dmgNums.filter((d) => d.t < 50);
+    this.tickNumbers();
     if (this.fadeFlash > 0) this.fadeFlash--;
     if (this.flashWhite > 0) this.flashWhite--;
+  }
+  /** Sounds made until the next call come from this thing's place on screen. */
+  private hear(e: { x: number; y: number }) {
+    this.audio.from((this.view.sx(e.x) / VW) * 2 - 1, (this.view.sy(e.y) / VH) * 2 - 1);
+  }
+  private tickNumbers() {
+    for (const d of this.dmgNums) {
+      d.t++;
+      d.x += d.vx;
+      d.y += d.vy;
+      d.vx *= 0.92;
+      d.vy = d.t < 26 ? d.vy * 0.9 + 0.05 : -0.25; // up and over, then it drifts off
+    }
+    this.dmgNums = this.dmgNums.filter((d) => d.t < 46);
   }
 
   startBoss() {
@@ -1275,15 +1370,19 @@ export class Game {
       if (Math.abs(tx - v.camX) < 0.5) v.camX = tx;
       if (Math.abs(ty - v.camY) < 0.5) v.camY = ty;
     }
-    if (this.shakeT > 0) {
-      this.shakeT--;
-      v.shakeX = rand(-1, 1) * this.shakeAmt;
-      v.shakeY = rand(-1, 1) * this.shakeAmt;
-      v.camX = clamp(v.camX, -this.shakeAmt, r.W);
-    } else {
-      v.shakeX = v.shakeY = 0;
-      this.shakeAmt = 0;
-    }
+    this.updateShake();
+  }
+  /** The rattle (shake) plus the spring (knock), on top of wherever the camera is looking. */
+  private updateShake() {
+    const v = this.view, k = this.kick;
+    k.vx = (k.vx - k.x * 0.32) * 0.72;
+    k.vy = (k.vy - k.y * 0.32) * 0.72;
+    k.x += k.vx;
+    k.y += k.vy;
+    const amt = this.shakeT > 0 ? this.shakeAmt * Math.sqrt(this.shakeT / this.shakeLen) : 0;
+    if (this.shakeT > 0) this.shakeT--;
+    v.shakeX = (k.x + rand(-1, 1) * amt) * this.shakeScale;
+    v.shakeY = (k.y + rand(-1, 1) * amt) * this.shakeScale;
   }
 
   checkExit() {
@@ -1339,6 +1438,7 @@ export class Game {
         this.player.sprite.visible = true;
       }
     }
+    this.impact.fx.draw(this.state === 'play' || this.state === 'talk' ? (b) => this.player.drawSmear(b) : undefined);
     this.view.render();
     this.ui.draw();
   }

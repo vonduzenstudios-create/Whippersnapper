@@ -5,6 +5,7 @@ import { moveBody, groundAt } from '../world/room';
 import { ENEMY, Tune, defaultTune } from './data';
 import { sign, clamp, rand, overlap } from '../core/util';
 import { GRAVITY, MAX_FALL } from '../config';
+import { madeOf } from './impact';
 import { EnemyShot, rollEnemyDrop } from './objects';
 import { KNIGHT_TURN_FRAMES } from '../gfx/art_folk';
 
@@ -33,6 +34,8 @@ export abstract class Enemy extends Ent {
    * touch is plain contact, which goes through the shield.
    */
   lunges: string[] = [];
+  /** This blow is being taken on its shield: it rings instead of biting (set before calling onHit). */
+  protected guarded = false;
   private markGlow = false; // the knife-mark glow is showing
   /** Carries a shield of its own: a Throwing Knife can't mark it. */
   get shielded() {
@@ -81,16 +84,19 @@ export abstract class Enemy extends Ent {
     // a Throwing Knife marks it (see Game.dealHit): it glows until the next hit lands
     if (kind === 'knife' && !this.shielded) this.exposedT = EXPOSE_TIME;
     this.hp -= dmg;
-    this.flashT = 8;
-    g.damageNumber(this.x, this.y - this.hh - 4, dmg, crit ? '#ffe040' : '#ffffff');
-    g.audio.play('hit');
+    this.flashT = this.guarded ? 0 : kind === 'dangle' ? 4 : 8;
+    g.damageNumber(this.x, this.y - this.hh - 4, dmg, crit ? '#ffe040' : '#ffffff', crit);
+    const third = kind === 'whip' && g.player.finisher, dead = this.hp <= 0;
+    if (this.guarded && !dead) g.impact.clank(g.contact.x, g.contact.y, third);
+    else g.impact.blow({ weight: dead ? 'kill' : third ? 'heavy' : kind === 'whip' ? 'full' : kind === 'dangle' ? 'tap' : 'light', mat: madeOf(this.kind), crit }, this);
     if (!this.heavy && kind !== 'dangle') {
-      this.vx = sign(this.x - fromX || 1) * 1.8;
-      this.stun = 12;
+      // the harder the blow, the further it's thrown; the third in a row lifts it off its feet
+      this.vx = sign(this.x - fromX || 1) * (third || crit ? 3.4 : kind === 'whip' ? 2.6 : 1.8);
+      this.stun = third ? 18 : 13;
+      if (third && this.onGround) this.vy = -1.8;
     }
-    if (kind === 'whip') g.hitstop(3);
     if (g.hunter.fireWhip && kind !== 'holy' && kind !== 'cross') g.fx.burst(this.x, this.y, 'fire', 1, 4, { sheet: 'fire', life: 20 });
-    if (this.hp <= 0) this.die(g);
+    if (dead) this.die(g);
   }
   die(g: Game) {
     this.dead = true;
@@ -99,8 +105,9 @@ export abstract class Enemy extends Ent {
     h.bestiary[this.kind] = (h.bestiary[this.kind] || 0) + 1;
     const ups = h.gainXp(this.xp);
     g.audio.play('enemyDie');
-    g.fx.burst(this.x, this.y, 'burst', 3, 8, { fps: 12 });
-    g.fx.burst(this.x, this.y, 'smoke', 4, 10, { vy: -0.5, fps: 8, life: 40 });
+    g.impact.slay(this, madeOf(this.kind), !this.onGround);
+    g.fx.burst(this.x, this.y, 'burst', 1, 4, { fps: 14 });
+    g.fx.burst(this.x, this.y, 'smoke', 2, 10, { vy: -0.5, fps: 8, life: 40 });
     g.fx.burst(this.x, this.y, 'ember', 8, 4, { speed: 2.5, grav: 0.08, life: 35 });
     if (ups) g.levelUp();
     rollEnemyDrop(g, this.kind, this.x, this.y);
@@ -117,7 +124,7 @@ export abstract class Enemy extends Ent {
       this.vx *= 0.85;
     }
     const s = this.sprite!;
-    s.flash = this.flashT > 0 ? (this.flashT % 4 < 2 ? 0.9 : 0.4) : 0;
+    s.flash = this.flashT > 5 ? 1 : this.flashT / 9; // white through the hit-stop, then it drains away
     // marked by a knife: a slow pale pulse
     if (this.exposedT > 0) {
       this.exposedT--;
@@ -272,11 +279,8 @@ export class Knight extends Enemy {
     // the shield stops 90% of a hit from the front, even mid-thrust: get round to its back.
     // While it turns, the shield faces nothing.
     const front = this.can('shield') && sign(fromX - this.x) === this.facing && this.state !== 'turn';
+    this.guarded = front;
     super.onHit(g, front ? Math.max(1, Math.round(dmg * KNIGHT_SHIELD)) : dmg, fromX, crit, kind);
-    if (front) {
-      g.audio.play('clink');
-      g.fx.burst(this.x + this.facing * 8, this.y - 4, 'spark', 1);
-    }
     if (this.state !== 'turn') this.vx = sign(this.x - fromX) * 0.8;
   }
   /** Start the slow about-face. */

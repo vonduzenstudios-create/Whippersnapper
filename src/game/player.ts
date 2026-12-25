@@ -7,6 +7,8 @@ import { SUB_COST, ITEMS, DIFFICULTIES, WARD_COST } from './data';
 import { HolyFlask, CrossProj, KnifeProj, ShieldDrop, WhipBubble } from './objects';
 import type { WhipHolder } from './objects';
 import type { DmgType } from './ent';
+import { whipSmear } from '../gfx/impact_fx';
+import type { Batch, RGB } from '../gfx/impact_fx';
 
 const WALK = 1.65;
 const RUN_MUL = 1.5; // hold RUN while moving to go this much faster than walking (armor counts as 0 meanwhile)
@@ -14,6 +16,16 @@ const ECHOES = 5; // fading afterimages trailing behind a run
 const ECHO_EVERY = 5; // frames between afterimages
 const JUMP_V = -7.1;
 const LINKS = 12;
+// One swing of the whip, in frames: the wind-up, the time the chain is out, and the recovery.
+// The whip sound starts with the swing and its crack is painted 95 ms in, which is the frame
+// the chain reaches full length and starts to bite (ATK_WIND + 1). Change them together.
+const ATK_WIND = 5;
+const ATK_STRIKE = 8;
+const ATK_REC = 7;
+const ATK_REC_THIRD = 11; // the third crack of a run swings her right round: slower to recover
+const ATK_CHAIN = ATK_WIND + ATK_STRIKE + 1; // a blow that landed can go into the next swing (or a jump) from here
+const ATK_BUFFER = 9; // frames an ATTACK press is remembered while she can't swing yet
+const COMBO_WINDOW = 28; // frames after a swing that landed in which the next one carries on the run
 const SWING_G = 0.65; // pendulum gravity scale while hanging from a ring
 const SWING_MAX_V = 4.8; // px/frame along the swing arc
 const SWING_PUMP = 0.06; // speed LEFT/RIGHT add along the arc each frame while the rope is taut
@@ -122,6 +134,13 @@ export class Player implements Body {
   jumpBuf = 0;
   atkDir = 0;
   atkStance = 'stand';
+  /** Frames an ATTACK press is still remembered for (see ATK_BUFFER). */
+  atkBuf = 0;
+  /** Which crack of a run this is: 0, 1, then 2, the heavy one. Only blows that land carry a run on. */
+  combo = 0;
+  comboT = 0;
+  /** This swing has struck something. */
+  landed = false;
   dangle = false;
   flickCool = 0;
   throwLow = false; // the current sub-weapon throw started from a crouch
@@ -358,6 +377,10 @@ export class Player implements Body {
       }
     }
 
+    if (this.comboT > 0) this.comboT--;
+    if (inp.pressed('attack') && !this.dangle && this.state !== 'dead') this.atkBuf = ATK_BUFFER;
+    // a press during a swing waits for the end of it, however early it came
+    else if (this.atkBuf > 0 && this.state !== 'attack') this.atkBuf--;
     if (inp.pressed('jump')) this.jumpBuf = 7;
     else if (this.jumpBuf > 0) this.jumpBuf--;
     if (this.freeT > 0) this.freeT--;
@@ -459,7 +482,7 @@ export class Player implements Body {
           this.set('toot');
         } else if (this.holdLock) {
           // a Devourer has her head: nothing but mashing helps
-        } else if (inp.pressed('attack')) this.startAttack(U, D, hdir);
+        } else if (this.atkBuf > 0) this.startAttack(U, D, hdir);
         else if (inp.pressed('sub')) this.startThrow();
         else if (inp.pressed('dash') && this.onGround && this.holdT <= 0) {
           if (g.hunter.slide && D && (!this.inWater || freeSwim)) this.startSlide();
@@ -496,7 +519,7 @@ export class Player implements Body {
         break;
       }
       case 'attack': {
-        const wind = 6, strike = 8, rec = 7;
+        const wind = ATK_WIND, strike = ATK_STRIKE, rec = this.finisher ? ATK_REC_THIRD : ATK_REC;
         if (this.onGround && this.atkStance !== 'air') this.vx = 0;
         else if (this.atkStance === 'air') {
           const target = hdir * WALK * wmul; // keep drifting but don't turn
@@ -509,11 +532,10 @@ export class Player implements Body {
           }
         }
         if (!inp.down('jump') && this.vy < -2.5) this.vy = -2.5;
-        if (this.t === wind) {
-          g.audio.play('whip');
-          this.hitId = g.newHitId();
-        }
-        if (this.t >= wind + strike && inp.down('attack') && !this.dangle && this.t === wind + strike) {
+        if (this.t === wind) this.hitId = g.newHitId();
+        // still holding ATTACK when the strike is spent: the chain dangles. A fresh press asks
+        // for another swing instead.
+        if (this.t === wind + strike && inp.down('attack') && !this.dangle && this.atkBuf <= 0) {
           this.dangle = true;
           // seed the dangling chain from the strike line
           for (const c of this.chain) {
@@ -534,7 +556,15 @@ export class Player implements Body {
             }
             if (this.t % 14 === 0) this.hitId = g.newHitId();
           }
-        } else if (this.t >= wind + strike + rec) this.set('normal');
+        } else if (this.t >= wind + strike + rec || (this.landed && !this.finisher && this.t >= ATK_CHAIN)) {
+          // a blow that landed flows straight into the next one, or into a jump
+          const done = this.t >= wind + strike + rec;
+          if (this.landed) this.comboT = COMBO_WINDOW;
+          if (this.atkBuf > 0 && this.holdT <= 0) {
+            this.crouch = this.onGround && D && !this.inWater;
+            this.startAttack(U, D, hdir);
+          } else if (done || (this.jumpBuf > 0 && this.coyote > 0)) this.set('normal');
+        }
         break;
       }
       case 'throw': {
@@ -547,7 +577,7 @@ export class Player implements Body {
       }
       case 'dash': {
         this.vx = approach(this.vx, 0, 0.18);
-        if (inp.pressed('attack')) this.startAttack(U, D, hdir);
+        if (this.atkBuf > 0) this.startAttack(U, D, hdir);
         else if (this.t > 16 || !this.onGround) this.set('normal');
         break;
       }
@@ -727,7 +757,13 @@ export class Player implements Body {
     }
   }
 
+  /** The third crack of a run: heavier in every way but its damage. */
+  get finisher() {
+    return this.state === 'attack' && this.combo === 2;
+  }
+
   startAttack(U: boolean, D: boolean, hdir: number) {
+    this.atkBuf = 0;
     if (this.disarmed) {
       // no whip to swing (or grapple with) until she gets it back
       this.g.audio.play('cancel');
@@ -748,7 +784,11 @@ export class Player implements Body {
     } else this.setHeight(18);
     if (this.atkStance === 'stand' && dir >= 3) this.atkDir = 0;
     this.dangle = false;
+    this.combo = this.comboT > 0 ? (this.combo + 1) % 3 : 0;
+    this.comboT = 0;
+    this.landed = false;
     this.set('attack');
+    this.g.audio.play(this.combo === 2 ? 'whipHeavy' : 'whip', 1, { rate: 1 + this.combo * 0.04 });
   }
 
   /** Spend hearts for the selected sub-weapon. Returns false if it can't be thrown right now. */
@@ -794,40 +834,42 @@ export class Player implements Body {
     return { dx: Math.cos(a) * this.facing, dy: Math.sin(a) };
   }
 
+  /** The wind-up plays over its ATK_WIND frames; the stroke plays through once and holds. */
+  private poseAttack() {
+    const A = this.g.sheets.hero.anims, k = this.t - ATK_WIND;
+    const a = A[`atk_${this.atkStance}_${this.atkDir}_${k < 0 ? 0 : 1}`];
+    const i = Math.floor(k < 0 ? (this.t * a.length) / ATK_WIND : k / 2);
+    this.sprite.setFrame(a[Math.min(a.length - 1, i)]);
+  }
+
   updateWhip() {
     const g = this.g;
+    if (this.state === 'attack') this.poseAttack(); // the chain starts at her hand as this frame draws it
     const [hx, hy] = this.hand();
     const L = g.hunter.whipLen;
     this.whipVisible = false;
     if (this.state === 'attack') {
-      const wind = 6, strike = 8;
+      const wind = ATK_WIND, strike = ATK_STRIKE;
       const { dx, dy } = this.whipAngle();
       if (this.t < wind) {
-        // trailing behind the shoulder
+        // coming over from behind her
         this.whipVisible = true;
-        const back = Math.atan2(-0.9, -this.facing * 0.6);
-        for (let i = 0; i < LINKS; i++) {
-          const a = back + (i / LINKS) * 1.4 * this.facing;
-          const d = (i + 1) * (L / LINKS) * 0.45;
-          this.chain[i].x = hx + Math.cos(a) * d;
-          this.chain[i].y = hy + Math.sin(a) * d + i * 0.4;
-        }
+        this.setChain(this.whipPose(this.t, hx, hy, L));
       } else if (this.t < wind + strike && !this.dangle) {
         this.whipVisible = true;
         const k = this.t - wind;
-        const ext = Math.min(1, (k + 1) / 3);
-        for (let i = 0; i < LINKS; i++) {
-          const f = ((i + 1) / LINKS) * ext;
-          const sag = Math.sin(f * Math.PI) * (k < 3 ? 6 : 1.5);
-          this.chain[i].x = hx + dx * L * f - dy * sag * this.facing * 0;
-          this.chain[i].y = hy + dy * L * f + sag * (Math.abs(dx) > 0.5 ? 1 : 0);
-        }
-        if (k >= 1 && k <= 6) this.whipHits(1, 'whip');
+        this.setChain(this.whipPose(this.t, hx, hy, L));
+        if (k === 1) this.crack(dx, dy);
+        if (k >= 1 && k <= 6 && this.whipHits(1, 'whip')) this.landed = true;
         if (k === 2) this.tryGrapple(hx, hy, dx, dy, L);
       } else if (this.dangle) {
         this.whipVisible = true;
         this.simDangle(hx, hy, L);
         this.whipHits(DANGLE_DMG, 'dangle');
+      } else if (this.t < wind + strike + 5) {
+        // spent: drawn back in, no longer able to hurt
+        this.whipVisible = true;
+        this.setChain(this.whipPose(this.t, hx, hy, L));
       }
     } else if (this.state === 'hang' && this.ring) {
       this.whipVisible = true;
@@ -837,6 +879,73 @@ export class Player implements Body {
         this.chain[i].y = hy + (this.ring.y - hy) * f;
       }
     }
+  }
+
+  private setChain(pts: [number, number][]) {
+    pts.forEach(([x, y], i) => {
+      this.chain[i].x = x;
+      this.chain[i].y = y;
+    });
+  }
+
+  /**
+   * Where the chain's links are `t` frames into a swing (t needn't be whole: the smear asks for
+   * the moments in between). It comes round from behind her with each link trailing the one
+   * before, straightens at the crack (ATK_WIND + 1), rings with a wave that runs out along it,
+   * then droops and is drawn back in.
+   */
+  private whipPose(t: number, hx: number, hy: number, L: number): [number, number][] {
+    const aim = [0, -45, -90, 45, 90][this.atkDir] * (Math.PI / 180);
+    const k = t - ATK_WIND; // 0 = the strike begins, 1 = the crack
+    const ease = (v: number) => v * v * (3 - 2 * v);
+    // drawn back in after the strike
+    const pull = clamp((k - ATK_STRIKE) / 5, 0, 1);
+    const ext = (t < ATK_WIND ? 0.5 + 0.22 * (t / ATK_WIND) : 0.72 + 0.28 * Math.min(1, k)) * (1 - 0.75 * ease(pull));
+    const big = this.combo === 2 ? 1.5 : 1;
+    const out: [number, number][] = [];
+    let x = 0, y = 0;
+    for (let i = 0; i < LINKS; i++) {
+      const f = (i + 1) / LINKS;
+      // how far round this link has come: the tip is the last to arrive, all at once at the crack
+      const round = clamp((t + 0.6) / (ATK_WIND + 1.6) - f * 0.34 * (1 - clamp(k, 0, 1)), 0, 1);
+      let a = aim - (1 - ease(round)) * 2.75;
+      if (k > 1) {
+        // the wave of the crack running out, then the weight of the chain
+        a += Math.sin(f * 7 - (k - 1) * 1.9) * 0.34 * big * Math.exp(-(k - 1) * 0.55) * (0.4 + f);
+        a += f * 0.05 * Math.max(0, k - 4) * Math.cos(aim);
+      }
+      x += (Math.cos(a) * L * ext) / LINKS;
+      y += (Math.sin(a) * L * ext) / LINKS;
+      out.push([hx + x * this.facing, hy + y]);
+    }
+    return out;
+  }
+
+  /** The color the whip leaves in the air: its element, or pale steel. */
+  private whipLight(): RGB {
+    if (this.g.hunter.fireWhip) return [1, 0.45, 0.12];
+    if (ITEMS[this.g.hunter.equip.whip]?.frost) return [0.4, 0.8, 1];
+    return this.combo === 2 ? [1, 0.82, 0.5] : [0.85, 0.85, 1];
+  }
+
+  /** The tip breaks the air: a small flash at the end of the chain, whether or not it hits. */
+  private crack(dx: number, dy: number) {
+    const g = this.g, tip = this.chain[LINKS - 1], fx = g.impact.fx, c = this.whipLight(), big = this.finisher;
+    fx.star(tip.x, tip.y, big ? 18 : 11, c, big ? 6 : 4, Math.atan2(dy, dx));
+    fx.sparks(tip.x, tip.y, big ? 7 : 3, Math.atan2(dy, dx), 0.7, 3, c, 0.05);
+    if (big) {
+      fx.ring(tip.x, tip.y, 20, c);
+      g.knock(dx * 1.5, dy * 1.5);
+    }
+  }
+
+  /** The bright arc behind the swing (called while drawing, see gfx/impact_fx.ts). */
+  drawSmear(b: Batch) {
+    const k = this.t - ATK_WIND;
+    if (this.state !== 'attack' || this.dangle || k > 5) return;
+    const [hx, hy] = this.hand(), L = this.g.hunter.whipLen;
+    const fade = k <= 1 ? 1 : 1 - (k - 1) / 5;
+    whipSmear(b, (back) => this.whipPose(Math.max(0, this.t - back), hx, hy, L), Math.min(this.t, 3.5), this.whipLight(), (this.combo === 2 ? 1.3 : 0.9) * fade);
   }
 
   simDangle(hx: number, hy: number, L: number) {
@@ -849,7 +958,7 @@ export class Player implements Body {
     const flick = (fx || fy) && this.flickCool === 0;
     if (flick) {
       this.flickCool = 12;
-      this.g.audio.play('whip');
+      this.g.audio.play('flick');
       this.hitId = this.g.newHitId();
     }
     const seg = L / LINKS;
@@ -893,10 +1002,12 @@ export class Player implements Body {
   whipHits(mul: number, kind: 'whip' | 'dangle') {
     const g = this.g;
     const pts: [number, number][] = [];
-    for (let i = 2; i < LINKS; i++) pts.push([this.chain[i].x, this.chain[i].y]);
+    // a strike counts from her hand out, so nothing is too close to hit; the dangling chain only from its middle
+    for (let i = kind === 'whip' ? 0 : 2; i < LINKS; i++) pts.push([this.chain[i].x, this.chain[i].y]);
     const base = g.hunter.atk * mul;
-    g.attackPoints(pts, kind === 'whip' ? 7 : 5, this.hitId, base, this.x, kind);
+    const n = g.attackPoints(pts, kind === 'whip' ? 7 : 5, this.hitId, base, this.x, kind);
     this.breakTouchedTiles();
+    return n;
   }
 
   /**
@@ -922,6 +1033,8 @@ export class Player implements Body {
       ax = c.x;
       ay = c.y;
     }
+    const tip = this.chain[LINKS - 1], d = Math.hypot(tip.x - hx, tip.y - hy) || 1;
+    if (found.size) Object.assign(g.contact, { dx: (tip.x - hx) / d, dy: (tip.y - hy) / d });
     for (const k of found) {
       const [tx, ty] = k.split(',').map(Number);
       g.breakTile(tx, ty);
@@ -953,6 +1066,7 @@ export class Player implements Body {
     this.stretch = 0;
     this.theta = Math.atan2(this.x - best.x, this.y - HAND_DY - best.y);
     this.set('hang');
+    this.atkBuf = this.comboT = 0;
     this.dangle = false;
     this.djumped = false; // catching a ring gives the double jump back
     this.spin = 0;
@@ -1243,11 +1357,10 @@ export class Player implements Body {
     h.hp -= dmg;
     g.damageNumber(this.x, this.y - 20, dmg, blocked ? '#c8c8d8' : '#ff5060');
     if (blocked) {
-      this.shieldClank(fromY);
-      g.shake(1.5, 6);
+      this.shieldClank(fromY, true);
     } else {
       g.audio.play('hurt');
-      g.shake(3, 8);
+      g.impact.hurt(this.x, this.y - 4, this.x < fromX ? -1 : 1, dmg / h.maxHp);
     }
     this.ring = null;
     this.dangle = false;
@@ -1430,12 +1543,13 @@ export class Player implements Body {
     return { x, y: cy - 1, hw: 4, hh: 10 };
   }
   /** Something struck the shield: a clank and sparks (throttled, since contact can repeat). */
-  shieldClank(fromY: number) {
+  /** Something strikes the raised shield. `solid` = a real blow, not a stray shot. */
+  shieldClank(fromY: number, solid = false) {
     if (this.shieldHitT > 0) return;
     this.shieldHitT = 8;
     const b = this.shieldBox();
     const sx = b.x + this.facing * b.hw, sy = clamp(fromY, b.y - b.hh, b.y + b.hh);
-    this.g.fx.burst(sx, sy, 'spark', 2, 3);
+    this.g.impact.guard(sx, sy, this.facing, solid);
     this.g.audio.play('block');
   }
   /**
@@ -1646,12 +1760,9 @@ export class Player implements Body {
         else if (Math.abs(this.vx) > 0.1) pick('walk', this.inWater ? 7 : 11, 8);
         else s.anim('idle', this.animT / 60, A.idle.length > 4 ? 6 : 3, true); // a long idle is two breaths and a blink
         break;
-      case 'attack': {
-        // the wind-up plays over its 6 frames; the stroke plays through once and holds
-        const wind = A[`atk_${this.atkStance}_${this.atkDir}_0`], hit = A[`atk_${this.atkStance}_${this.atkDir}_1`];
-        s.setFrame(this.t < 6 ? at(wind, (this.t * wind.length) / 6) : at(hit, (this.t - 6) / 2));
+      case 'attack':
+        this.poseAttack();
         break;
-      }
       case 'throw': {
         // no crouch-throw art of its own: the crouching whip's wind-up and strike read the same
         const rel = this.throwSub === 'sub_knife' ? KNIFE_RELEASE : 7;
@@ -1691,7 +1802,9 @@ export class Player implements Body {
     // held: she strains against the grip (and against a stretched Sinew Coil)
     const tense = this.state === 'hang' && this.committed; // she trembles once she's committed to the sling
     const strain = (this.holdT > 0 && !this.frozen) || tense ? (this.animT % 4 < 2 ? -1 : 1) : 0;
-    s.place(this.x + strain, this.bottom - 18, this.facing < 0);
+    // the blow she just took holds her shuddering for the length of the hit-stop
+    const jolt = this.state === 'hurt' && this.g.hitstopT > 0 ? (this.g.hitstopT % 2 ? 2 : -2) : 0;
+    s.place(this.x + strain + jolt, this.bottom - 18, this.facing < 0);
     const blink = this.invuln > 0 && this.state !== 'dead' && Math.floor(this.invuln / 3) % 2 === 0;
     s.opacity = blink ? 0.35 : 1;
     if (this.poisonT > 0) {

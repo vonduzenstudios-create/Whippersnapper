@@ -23,8 +23,14 @@ src/
   gfx/backdrops.ts  per-theme three.js backdrops: geometry, Lambert lighting, shaders, fog, motes
   gfx/font.ts       5x7 bitmap font drawn on the HUD canvas
   gfx/view.ts       renderer, camera, sprite ShaderMaterial, Sheet/Sprite classes
-  audio/audio.ts    AudioEngine: buses, generated reverb, noise, every SFX recipe (SFX table)
-  audio/music.ts    step sequencer, instruments (harpsi/organ/bass/guitar/choir/bell/drums), songs
+  audio/audio.ts    AudioEngine: buses, echo per kind of place, limiter, ducking, playing an effect
+  audio/music.ts    Music: plays a song from its painted notes, cross-fades, intensity layers
+  audio/dsp.ts      Clip: the synthesis kit (oscillators, filtered noise, modal and plucked strings, drive, echo)
+  audio/sfx.ts      the SFX table: every effect's recipe, loudness, number of takes, echo
+  audio/instruments.ts  INSTRUMENTS and DRUMS: how one note of each is painted
+  audio/score.ts    Score: the little language songs are written in; audio/songs.ts: the SONGS table
+  audio/mix.ts      SONG_LEVEL, and which zones echo as hall / cave / open / room (SPACE_OF)
+  audio/bank.ts     Bank: paints sounds in web workers (worker.ts, paint.ts) and keeps them
   world/rooms.ts    prelude and castle rooms, built in code with the RB builder; THEMES, ZONES, ZONE_INFO (banner/map color/song)
   world/rooms_expansion.ts  the 26 rooms beyond the Wyrm (Undervault, Kennels, Belfry, Aqueduct, Rampart Walk)
   world/rooms_library.ts  the 12 rooms of the Ashen Library (through the Rookery's west door)
@@ -47,6 +53,8 @@ src/
   game/bellmother.ts  the Bell-Mother (Great Belfry boss)
   game/objects.ts   Candle, Pickup, RingAnchor, Altar, Sign (signposts + lore stones), HolyFlask/HolyFire, CrossProj, KnifeProj, EnemyShot, ShieldDrop, WhipBubble/WhipReturn/WhipDrop (the hexed whip), Lever, Merchant
   game/fx.ts        pooled sprite particles
+  game/impact.ts    Impact: what every blow feels like (hit-stop, camera knock, debris, sounds, rumble); what each enemy is made of
+  gfx/impact_fx.ts  the light and debris of a blow: sparks, chips, rings, the whip's smear, enemies burning away
   game/stats.ts     Hunter (persistent stats/inventory/flags, save/load)
   game/data.ts      ITEMS, ENEMY stat table (+ enemy_edits.json), ENEMY_TUNING behavior knobs, SUB_COST, xpForLevel
   game/enemy_edits.json  enemy-editor changes and variants, applied on top of the code enemies
@@ -132,9 +140,11 @@ World flags in use: `crypt_drained` (Flooded Crypt lever), `pass_buried` (the av
 ## Audio
 
 - Audio starts on the first key press or click, because browsers block audio until then.
-- Music is scheduled 200 ms ahead on a 40 ms interval.
-- Songs are written as one token per 16th note (`-` holds, `.` rests).
-- New sounds: add a recipe to the `SFX` table in `audio/audio.ts`. New instruments or songs go in `audio/music.ts`.
+- Nothing is synthesized live. Every effect and note is painted once into a buffer by plain JS (`audio/dsp.ts`), in up to 3 web workers so the game never hitches, and played as a sample. Effects are painted first, at page load; a song's notes when it's asked for (`music.prepare(name)` asks early).
+- `Game.hear(e)` calls `audio.from()` before each entity updates, so whatever it plays is panned and faded by where it is on screen. Pass `pan` in `play()` to override it.
+- New effect: a recipe in `SFX` (`audio/sfx.ts`). `n` is how many takes to paint, `verb` how much echo, `duck` how far the music dips.
+- New song: an entry in `SONGS` (`audio/songs.ts`), then its loudness in `SONG_LEVEL` (`audio/mix.ts`). Tracks with `layer: 1` only sound at intensity 1 (a boss's second phase).
+- `npm run audio` checks every song's bars and harmony. `npm run audio -- songs 30` or `-- sfx whip kill` writes WAV files to `audio_out/` (ignored by git) and prints their levels.
 
 ## Dialogue, boss entrances and the shop (0.14.0)
 

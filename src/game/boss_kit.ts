@@ -8,6 +8,7 @@
 // A trial boss is a puppet sheet (gfx/puppet.ts) plus a `run()` method: one switch over its
 // patterns that moves it and picks the frame to show (`fr`). Every attack ends by going back
 // to 'idle', which is the only pattern the phase change interrupts.
+import { madeOf } from './impact';
 import * as THREE from 'three';
 import { Sprite, Sheet } from '../gfx/view';
 import { DmgType, HitKind } from './ent';
@@ -204,8 +205,11 @@ export abstract class TrialBoss extends BossBase {
     this.hp -= amount;
     this.flashT = 5;
     g.damageNumber(x, y - 14, amount, '#c8c8c8');
-    g.audio.play('hit');
-    if (this.hp <= 0) this.startDying(g);
+    g.impact.blow({ weight: g.contact.whip ? 'full' : 'light', mat: madeOf(this.id), x, y }, this);
+    if (this.hp <= 0) {
+      g.impact.bossDown(x, y);
+      this.startDying(g);
+    }
   }
   /**
    * The default for a blow on the body: a full blow while vulnerable, a chip otherwise. Holy
@@ -233,8 +237,9 @@ export abstract class TrialBoss extends BossBase {
     this.pick('stun');
     g.message(msg, 130);
     g.audio.play('bossHit');
-    g.hitstop(6);
-    g.shake(4, 14);
+    g.impact.fx.ring(this.x, this.y, 60, [1, 0.9, 0.5], 18);
+    g.hitstop(10);
+    g.shake(4, 18);
     g.fx.burst(this.x, this.y - this.hh, 'star', 10, 16, { vy: -0.6, life: 40, fade: true, glow: 1 });
   }
   endStun(_g: Game) {
