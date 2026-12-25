@@ -1087,9 +1087,9 @@ export class UI {
     const left = SPEAKERS[line.who].side === 'left';
     const name = g.text(SPEAKERS[line.who].name), nw = textWidth(name) + 12;
     const nx = left ? B.x + 98 : B.x + B.w - 98 - nw;
-    const ny = B.y - 9; // on the box's edge next to the portraits
-    this.panel(nx, ny, nw, 13, 1);
-    drawText(c, name, nx + 6, ny + 3, GOLD);
+    const ny = B.y - 11; // on the box's edge next to the portraits
+    this.panel(nx, ny, nw, 15, 1);
+    drawText(c, name, nx + 6, ny + 4, GOLD);
     // the line so far
     const text = g.text(line.text).slice(0, Math.floor(T.shown));
     this.wrap(text, B.w - 20).slice(0, 4).forEach((l, i) => drawText(c, l, B.x + 10, B.y + 9 + i * 11, PALE));
