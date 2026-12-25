@@ -268,6 +268,19 @@ export class Painter {
     return a;
   }
 
+  /** Turn everything drawn so far about (cx, cy), on the fine grid, so the edges stay clean. */
+  turn(cx: number, cy: number, angle: number) {
+    const { W, H, mat, lit } = this, c = Math.cos(angle), s = Math.sin(angle), px = (cx + this.ox) * SS, py = cy * SS;
+    this.mat = new Uint8Array(mat.length);
+    this.lit = new Float32Array(lit.length);
+    for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) {
+      const x = X + 0.5 - px, y = Y + 0.5 - py, x0 = Math.floor(px + x * c + y * s), y0 = Math.floor(py - x * s + y * c);
+      if (x0 < 0 || y0 < 0 || x0 >= W || y0 >= H) continue;
+      this.mat[Y * W + X] = mat[y0 * W + x0];
+      this.lit[Y * W + X] = lit[y0 * W + x0];
+    }
+  }
+
   // ------------------------------------------------------------ to pixels
 
   /** `ink`: the outline's color (null = none). `rim`: a colored light catching the left edge, from behind. */

@@ -1576,14 +1576,14 @@ export class Player implements Body {
     const A = this.g.sheets.relicfx.anims, cy = this.bottom - 18;
     this.wings.visible = this.gliding && this.state === 'normal';
     if (this.wings.visible) {
-      this.wings.setFrame(A.wings[Math.floor(this.animT / 10) % 2]);
+      this.wings.setFrame(A.wings[Math.floor(this.animT / 4) % A.wings.length]);
       this.wings.place(this.x, cy - 4, this.facing < 0);
     }
     // the bubble flickers in its last moments so you know it's about to go
     const ending = this.wardT < 45 && Math.floor(this.wardT / 4) % 2 === 0;
     this.bubble.visible = this.wardT > 0 && !ending && this.state !== 'dead';
     if (this.bubble.visible) {
-      this.bubble.setFrame(A.bubble[Math.floor(this.animT / 6) % 4]);
+      this.bubble.setFrame(A.bubble[Math.floor(this.animT / 4) % A.bubble.length]);
       this.bubble.place(this.x, cy);
       this.bubble.opacity = 0.75 + Math.sin(this.animT * 0.15) * 0.15;
       this.bubble.glow = 0.4;
