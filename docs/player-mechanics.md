@@ -2,7 +2,7 @@
 
 All of this lives in `src/game/player.ts` unless noted.
 
-## Attack feel (0.33.0)
+## Attack feel (0.34.0)
 
 - One swing is `ATK_WIND` (5) + `ATK_STRIKE` (8) + `ATK_REC` (7) frames. The sound starts with the swing and cracks 95 ms in, on the frame the chain reaches full length and starts to hit (`ATK_WIND + 1`): change them together.
 - `Player.whipPose(t)` gives the chain's shape at any moment of a swing, whole frame or not; the smear (`drawSmear`) draws the last 3.5 frames of it.

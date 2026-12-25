@@ -4,7 +4,7 @@ Update this file when you verify something or finish a listed item.
 
 ## Verified
 
-- 0.33.0 (2026-12-25), new audio and attack feel. Typecheck, build and both map checks are clean. In headless Chromium, frame by frame: the whip in all five directions and crouching, a three-hit run, a kill, being hit, a shield clang, the Bell-Mother's last blow in slow motion, SOUND TEST, OPTIONS > SHAKE. Every enemy and every boss was spawned, struck and killed without an error (except the second half of the Hollow Colossus, inside the furnace). A 22 s recorded fight ran at 58 fps with music near -23 LUFS and hits peaking around -2 dB. Not checked: how it feels and sounds to a person, and rumble on a real gamepad.
+- 0.34.0 (2026-12-25), new audio and attack feel. Typecheck, build and both map checks are clean. In headless Chromium, frame by frame: the whip in all five directions and crouching, a three-hit run, a kill, being hit, a shield clang, the Bell-Mother's last blow in slow motion, SOUND TEST, OPTIONS > SHAKE. Every enemy and every boss was spawned, struck and killed without an error (except the second half of the Hollow Colossus, inside the furnace). A 22 s recorded fight ran at 58 fps with music near -23 LUFS and hits peaking around -2 dB. Not checked: how it feels and sounds to a person, and rumble on a real gamepad.
 
 - 0.32.0 (2026-10-03), the wide-open test chamber. `npm run typecheck` is clean. In the browser pane (frame-stepped, `#test=zombie`): the room printed as designed, the hero walked down the left ramp to the lower floor and up and down the right one without snagging, climbed all four right-hand one-way platforms with single jumps, and `startTest(game, 'eel')` put her on the pool's shore with the eel in the water; the crawler clung under the slab, the spider perched and the bat hung from it, the tome sat shelved in the bookcase and the chair stood by the table. Seen on screen: the platform with the bookcase, and the pool beside the left stairs. **Not checked:** those enemy spots by eye, the leap from the high right platforms to the one over the stairs, and the grapple rings.
 
@@ -248,7 +248,7 @@ Update this file when you verify something or finish a listed item.
 - The editor has only had scripted use. A human session with real mouse painting and dragging may find rough spots.
 
 - Only one human playtest so far. Difficulty, damage numbers and enemy placement are still mostly untuned.
-- The 0.33.0 audio has been measured (levels, tuning, clashing notes) but not listened to by a person.
+- The 0.34.0 audio has been measured (levels, tuning, clashing notes) but not listened to by a person.
 - Gamepad support is untested on real hardware.
 
 ## Trial fights (0.27.0)
