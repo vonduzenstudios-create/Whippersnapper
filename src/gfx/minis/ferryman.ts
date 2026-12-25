@@ -4,15 +4,18 @@
 // Channels: `a` = the oar's angle (toward its blade end), `b` = the lantern's swing on its chain
 // (degrees), `c` = a coin glinting in his palm (0..1), `d` = which hand holds the oar (0 near .. 1 far).
 import { SheetBuilder } from '../pixel';
-import { FormCanvas, ramp, made } from '../form';
+import { FormCanvas, made, ramp, strand } from '../form';
 import { Rig, Build, Cell, Pose, STAND, V, DEG, keyed, bake, wave, pose } from '../puppet';
-import { IRON, WOOD, LEATHER, GOLD, INK, RIM, toward, lerpV } from './common';
+import { IRON, WOOD, LEATHER, GOLD, BONE, INK, RIM, toward, lerpV } from './common';
 
 export const FERRYMAN_CELL: Cell = { w: 200, h: 150, ax: 92, ay: 142 };
 const BUILD: Build = { k: 1.35, torso: 14, hipR: 3.4, chestR: 4.4, neck: 2, headR: 3.4, arm: [10, 9.6, 1.8, 1.4], leg: [11, 11, 2, 1.6], foot: 3.4, shoulder: 1.4, hipW: 1 };
 
-const ROBE = made('cloth', '#060908', '#0e1512', '#18221d', '#24322b', '#36483d', '#506656');
-const SKIN = ramp('#1e2022', '#3a3e40', '#5a6062', '#7e8486', '#a2a8a8');
+const ROBE = made('cloth', '#050908', '#0c1816', '#162a26', '#223e38', '#345850', '#50786c', '#7a9c88');
+const SKIN = ramp('#1c2224', '#3c4844', '#647064', '#929a84', '#c4c8a8');
+const DAMP = made('cloth', '#030506', '#080f0e', '#101c1a', '#1c2e2a', '#2c443e');
+const WEED = ramp('#0c2010', '#1e4420', '#3c7034', '#6ca04c');
+const ROPE = ramp('#241a10', '#544024', '#86683c', '#b8965c');
 const FLAME = ramp('#0a3a20', '#1a8a40', '#50e070', '#b0ffb0', '#f0fff0');
 
 const BASE: Pose = pose(STAND, { lean: 6, head: 6, an1: 40, an2: -30, af1: 60, af2: -10, a: 82, b: 0, c: 0, d: 0, ln1: 96, lf1: 84 });
@@ -37,61 +40,96 @@ export function ferryman(P: Pose, cell: Cell = FERRYMAN_CELL): FormCanvas {
   const ux = Math.cos(P.a * DEG), uy = Math.sin(P.a * DEG);
   const along = (d: number, side = 0): V => [grip[0] + (ux * d - uy * side) * k, grip[1] + (uy * d + ux * side) * k];
   const top = along(-24), blade = along(30);
-  // far arm and leg, behind everything
-  R.dim(-0.2, () => {
-    R.leg('F', ROBE, INK);
-    R.arm('F', ROBE, SKIN);
-  });
-  // the lantern hangs from the oar's top on a short chain, swinging
+  const F = (x: number, y: number) => R.face(x * 1.12, y * 1.12), K = (x: number, y: number) => R.body(x, y);
+  /** Long fingers of bone, hardly any skin on them, closed round whatever he holds. */
+  const bones = (h: V, fore: number, curl = 60) => {
+    f.next();
+    R.ball(h, 1.3, 1.1, SKIN, fore);
+    for (let i = 0; i < 4; i++) {
+      const a = fore - 36 + i * 22, m = R.at(h, a, 2.3), t = R.at(m, a + curl, 1.8);
+      R.limb(h, m, 0.5, 0.45, SKIN);
+      R.limb(m, t, 0.45, 0.25, SKIN);
+      R.dot(m, SKIN, 0.95);
+    }
+  };
+  const arm = (side: 'N' | 'F') => {
+    const [h, fore] = side === 'N' ? [J.handN, P.an2 + P.lean] : [J.handF, P.af2 + P.lean];
+    R.sleeve(side, ROBE, SKIN, 3.6, { dark: INK, trim: DAMP });
+    bones(h, fore, side === 'N' && P.c > 0.3 ? 14 : 60);
+  };
+  R.dim(-0.2, () => arm('F'));
+  // the lantern hangs from the oar's hook on a short chain, swinging
   const lant = toward(top, 90 + P.b, 5 * k);
-  R.stroke(top, lant, IRON, 0.5, 1);
+  for (let i = 0; i < 4; i++) R.dot(R.beside(top, lant, i / 4), IRON, i % 2 ? 0.5 : 0.95);
   lantern(f, lant, k);
-  // the oar: a pale weathered shaft and a broad blade, banded with iron at the grip
+  // the oar: a pale weathered shaft, a broad split blade with weed caught on it, iron at the grip
   f.next();
-  R.limb(top, blade, 0.8, 0.7, WOOD);
-  f.poly([along(22, -1.4), along(31, -2.6), along(34, 0), along(31, 2.6), along(22, 1.4)], WOOD, 0.5);
-  R.groove(along(23, 0), along(32.6, 0), -0.16);
-  R.limb(along(-1.4), along(1.4), 1, 1, IRON);
-  R.limb(along(-23), along(-21.6), 1, 1, IRON);
-  // the robe to the floor, rotted into strips at the hem
-  R.leg('N', ROBE, INK);
+  R.limb(top, along(22), 0.85, 0.8, WOOD);
+  f.tube([toward(top, P.a, 0), toward(top, P.a + 180, 2 * k), toward(toward(top, P.a + 180, 2.6 * k), P.a + 110, 2 * k)], 0.6 * k, 0.4 * k, IRON); // the hook
+  f.next();
+  f.poly([along(20, -0.9), along(23, -2.4), along(31, -3.4), along(35.4, -1.6), along(33.6, 0), along(35.6, 1.8), along(31, 3.4), along(23, 2.4), along(20, 0.9)], WOOD, (x, y) => 0.5 - (((x - grip[0]) * -uy + (y - grip[1]) * ux) / k) * 0.09);
+  R.stroke(along(20, 0), along(33, 0), WOOD, 0.95);
+  for (const s of [-1.6, 1.6]) R.groove(along(24, s), along(32, s * 1.2), -0.2);
+  for (const d of [21.6, -1.4, 0, 1.4, -21]) R.limb(along(d, -1), along(d, 1), 0.55, 0.55, IRON);
+  for (let i = 0; i < 3; i++) f.tube(strand(along(26 + i * 2.6, i % 2 ? 2 : -2), 92 + P.sway * 40 + i * 6, 4, 1.4 * k, 0, 20, P.sway * 0.2 + i * 0.3), 0.55 * k, 0.25 * k, WEED);
+  // the robe to the floor, soaked black at the bottom, rotted into strips
+  R.robe(DAMP, 22, 8.6, 3.4, 7, { rag: 5, x: -0.8 });
+  R.robe(ROBE, 21, 7.6, BUILD.hipR, 6, { rag: 3.6, trim: DAMP, trimAt: 0.74, lining: INK });
   R.torso(ROBE);
-  R.robe(ROBE, 22, 8, BUILD.hipR, 6);
+  for (let i = 0; i < 4; i++) f.tube(strand(K(-3 + i * 2.2, 8 + ((i * 5) % 4) * 2), 92 + P.sway * 20, 4, 1.4 * k, 0, 16, i * 0.27 + P.sway * 0.2), 0.5 * k, 0.2 * k, WEED); // river weed
+  // a rope belt knotted at the hip, a net of drowned coins and a purse
   f.next();
-  for (let i = 0; i < 7; i++) {
-    const x = J.pelvis[0] + (-7 + i * 2.4 - P.sway * 1.8) * k, y = cell.ay - 2 - (i % 3) * 2;
-    R.stroke([x, y - 4 * k], [x - P.sway * 2 + (i % 2 ? 1 : -1), y + 1], ROBE, 0.25 + (i % 2) * 0.1, 2);
+  f.tube([K(-3.8, -0.8), K(0, -0.2), K(4.2, -1.2)], 0.75 * k, 0.75 * k, ROPE);
+  for (let i = 0; i < 6; i++) R.groove(K(-3.4 + i * 1.3, -1.4), K(-2.8 + i * 1.3, 0.4), -0.24);
+  f.tube(strand(K(2.4, -0.6), 96 + P.sway * 24, 5, 1.5 * k, 0, 10, P.sway * 0.2), 0.5 * k, 0.4 * k, ROPE);
+  f.next();
+  const purse = K(3.4, 2);
+  R.ball(purse, 1.9, 2.1, LEATHER);
+  R.limb(R.at(purse, -90, 1.6), R.at(purse, -90, 2.4), 0.8, 1.2, LEATHER);
+  R.stroke(R.at(purse, -140, 1.7), R.at(purse, -40, 1.7), GOLD, 0.7);
+  R.dot(R.at(purse, 90, 1), GOLD, 0.95);
+  R.dot(R.at(purse, 40, 1.4), GOLD, 0.8);
+  // a mantle over his narrow shoulders, dagged at the edge
+  f.next();
+  const mantle: V[][] = [];
+  for (let i = 0; i <= 8; i++) {
+    const u = (i / 8) * 2 - 1, len = 6 + (i % 2) * 2.4;
+    mantle.push([K(u * 2.4, -BUILD.torso - 1 + Math.abs(u)), K(u * 4.8, -BUILD.torso + len * 0.45), K(u * 5.6 - P.sway * 1.6, -BUILD.torso + len)]);
   }
-  // a rope belt and the coin purse
+  f.cloth(mantle, ROBE, { folds: 4, lining: INK, trim: DAMP, trimAt: 0.86 });
+  // the hood: deep, its mouth black, a jaw of bone in it and two coins where the eyes are
   f.next();
-  R.limb(R.body(-3.6, -1), R.body(4, -1.4), 0.7, 0.7, LEATHER);
-  const purse = R.body(3.4, 1.6);
-  R.ball(purse, 1.6, 1.9, LEATHER);
-  R.groove(R.at(purse, -150, 1.2), R.at(purse, -30, 1.2), -0.2);
-  R.dot(R.at(purse, 90, 1.4), GOLD, 0.9);
-  // a mantle over his narrow shoulders
-  for (let i = 0; i < 4; i++) R.limb(R.body(-2.6 + i * 1.8, -BUILD.torso + 0.2), R.body(-3 + i * 2.2 - P.sway * 1.4, -BUILD.torso + 5.4 + (i % 2)), 2, 1.4, ROBE, 0.8, () => (i % 2 ? -0.07 : 0.05));
-  // the hood: deep, its mouth black, and two coins shining in the dark where the eyes are
+  const point = strand(F(-2.6, -2.8), 176 + P.lean + P.head - P.sway * 20, 6, 1.7 * k, -70, 8, P.sway * 0.2);
+  f.tube(point, 2.8 * k, 0.4 * k, ROBE);
   f.next();
-  R.ball(R.face(-1.2, -0.6), 4.4, 4.6, ROBE, P.lean + P.head);
-  R.limb(R.face(-2.6, -3.8), R.face(-6.4 - P.sway * 2, 3), 2.6, 1.2, ROBE, 0.8); // the hood's point, hanging back
-  R.ball(R.face(1.8, 0.4), 2.6, 3.2, INK, P.lean + P.head);
-  R.ball(R.face(2.4, 2.4), 1.6, 1.4, SKIN, P.lean + P.head); // a sunken chin
-  for (const [x, y] of [[2.2, -0.6], [3.6, -0.4]] as V[]) {
-    R.ball(R.face(x, y), 0.7, 0.7, GOLD);
-    R.dot(R.face(x - 0.2, y - 0.2), GOLD, 1);
+  R.ball(F(-0.8, -0.6), 4.5, 4.7, ROBE, P.lean + P.head);
+  R.groove(F(-3, -3.6), F(-1.6, 3), -0.2);
+  R.groove(F(-2, -4), F(-0.6, 2.8), 0.12);
+  f.next();
+  R.ball(F(1.7, 0.4), 3, 3.6, INK, P.lean + P.head, 0.2);
+  f.next();
+  R.ball(F(2, -0.6), 2, 1.9, BONE, P.lean + P.head, 0.9);
+  R.dim(-0.3, () => R.ball(F(1.6, -1.4), 2, 1.4, BONE, P.lean + P.head));
+  R.limb(F(1.6, 1.8), F(3, 2.4 + P.c * 0.5), 1.2, 0.8, BONE);
+  R.stroke(F(1.4, 1.3), F(3.8, 1.3), INK, 0);
+  for (let i = 0; i < 3; i++) R.dot(F(2 + i * 0.7, 1.6), BONE, 1);
+  R.dot(F(3.2, 0.5), INK, 0);
+  for (const [x, r] of [[1.6, 1], [3.5, 0.75]] as V[]) {
+    f.next();
+    R.ball(F(x, -0.5), r, r, GOLD);
+    R.dot(F(x - 0.2, -0.8), GOLD, 1);
   }
-  R.groove(R.face(-1.8, -4.4), R.face(4.4, -2.2), -0.2); // the hood's rim
-  // near arm: bony, the sleeve hanging off it; the open palm with a coin when he tolls
-  R.arm('N', ROBE, SKIN);
   f.next();
-  R.limb(R.at(J.elN, P.an2 + P.lean, 4), R.at(J.elN, P.an2 + P.lean + 30, 7), 2.4, 0.8, ROBE, 0.7); // the sleeve's droop
-  for (const h of [J.handN, J.handF]) for (let i = 0; i < 3; i++) R.stroke(h, R.at(h, (h === J.handN ? P.an2 : P.af2) + P.lean - 20 + i * 20, 2.2), SKIN, 0.6); // long fingers
+  f.tube([F(-1, 4), F(-1.6, 1), F(-1, -2.6), F(1.4, -4.4), F(3.8, -3.6), F(4.6, -1.6)], 1 * k, 0.7 * k, ROBE); // the hood's rolled rim
+  // near arm; the open palm with a coin when he tolls
+  arm('N');
   if (P.c > 0.05) {
-    const coin = R.at(J.handN, P.an2 + P.lean - 70, 2);
-    R.ball(coin, 1.3, 1.3, GOLD);
+    const coin = R.at(J.handN, P.an2 + P.lean - 70, 2.6);
+    f.next();
+    R.ball(coin, 1.6, 1.6, GOLD);
+    R.ball(coin, 0.9, 0.9, GOLD);
     R.dot(coin, GOLD, 0.4 + P.c * 0.6);
-    if (P.c > 0.6) for (const a of [0, 90, 180, 270]) R.stroke(R.at(coin, a + 45, 1.8), R.at(coin, a + 45, 3.4), GOLD, 1);
+    if (P.c > 0.6) for (let a = 0; a < 360; a += 45) R.stroke(R.at(coin, a, 2.4), R.at(coin, a, a % 90 ? 3.4 : 5), GOLD, 1);
   }
   return f;
 }

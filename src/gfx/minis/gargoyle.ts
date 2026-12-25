@@ -6,17 +6,18 @@
 // `stone` (0 living .. 1 granite). Every animation is baked three times, once per crack level:
 // `idle`, `idle_1`, `idle_2`...
 import { SheetBuilder } from '../pixel';
-import { FormCanvas, ramp, made, Ramp } from '../form';
+import { FormCanvas, Ramp, made, ramp, strand } from '../form';
 import { Rig, Build, Cell, Pose, STAND, V, keyed, bake, wave, pose } from '../puppet';
 import { BONE, INK, RIM, rng, toward } from './common';
 
 export const GARGOYLE_CELL: Cell = { w: 184, h: 132, ax: 84, ay: 126 };
 const BUILD: Build = { k: 1.55, torso: 11, hipR: 4.4, chestR: 7.4, neck: 1.6, headR: 3.8, arm: [7.4, 7, 3, 2.4], leg: [7, 7, 3.6, 2.4], foot: 4.6, shoulder: 2, hipW: 1.4 };
 
-const HIDE = made('hide', '#0c1016', '#1a2230', '#2c3a4c', '#465a6c', '#64808e', '#90aab0');
-const BELLY = ramp('#1a1a20', '#363844', '#565a64', '#7a7e84');
-const WINGM = ramp('#0a0c12', '#161c26', '#242e3c', '#34424e');
+const HIDE = made('hide', '#080c14', '#142030', '#22364a', '#36546a', '#527a8c', '#7ea6b0', '#bcdcd8');
+const BELLY = ramp('#141820', '#2c343e', '#4c565c', '#74807e', '#a4aca0');
+const WINGM = ramp('#0c0a16', '#1c182c', '#302a46', '#483e60', '#62547a');
 const STONE = made('stone', '#2a2620', '#4c463c', '#726a5c', '#9a9280', '#c2baa4', '#e2dccc');
+const TONGUE = ramp('#3a1018', '#782430', '#b04850');
 const EYE = ramp('#7a3008', '#e08018', '#ffe070');
 const EMBER = ramp('#5a1004', '#c04010', '#ff9030', '#ffe0a0');
 const MOSS = ramp('#10180a', '#24341a', '#3c5228');
@@ -39,83 +40,137 @@ function wingDraw(R: Rig, P: Pose, side: 'N' | 'F') {
   const wrist = toward(elbow, up + 40 - spread * 60, (4 + spread * 5) * k);
   // finger spokes fanning back from the wrist, the membrane hung between them
   const tips: V[] = [];
-  for (let i = 0; i < 4; i++) tips.push(toward(wrist, up + 150 + i * 16 - spread * (90 - i * 10) - P.sway * 8, (9 + spread * 7 - i * 1.2) * k));
-  f.next();
-  const m = mat(P, WINGM);
+  for (let i = 0; i < 4; i++) tips.push(toward(wrist, (-222 - i * 13) * (1 - spread) + (-112 - i * 31) * spread + P.lean * 0.5 - P.sway * 8, (13 + spread * 5 - i * 1.6) * k));
+  const m = mat(P, WINGM), bone = mat(P, HIDE);
   f.bias += 0.12; // a little lighter than the hide behind it, so the folded wing reads
-  const edge: V[] = [root, elbow, wrist, ...tips, R.body(-4, -2)];
-  f.poly(edge, m, (x, y) => 0.28 + ((x + y) % 7) * 0.01);
-  for (let i = 0; i < tips.length - 1; i++) {
-    const mid: V = [(tips[i][0] + tips[i + 1][0]) / 2, (tips[i][1] + tips[i + 1][1]) / 2];
-    f.poly([wrist, tips[i], toward(mid, -90, -1.4 * k), tips[i + 1]], m, 0.36);
-  }
+  // the membrane: hung in scallops between the fingers, veined, darkest up by the arm
+  const panel = (a: V, b: V, i: number) => {
+    const mid: V = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], in1 = R.beside(mid, wrist, 0.16);
+    f.poly([wrist, a, in1, b], m, (x, y) => 0.24 + Math.min(0.5, Math.hypot(x - wrist[0], y - wrist[1]) / (20 * k)) + ((i + Math.floor((x + y) / 3)) % 2) * 0.04);
+    R.groove(R.beside(wrist, mid, 0.2), R.beside(wrist, mid, 0.7), 0.12);
+    R.groove(R.beside(wrist, a, 0.5), R.beside(wrist, mid, 0.72), 0.1);
+  };
   f.next();
-  const bone = mat(P, HIDE);
-  R.limb(root, elbow, 1.6, 1.2, bone);
-  R.limb(elbow, wrist, 1.2, 0.9, bone);
-  for (const t of tips) R.limb(wrist, t, 0.7, 0.3, bone);
+  f.poly([root, elbow, wrist, tips[3], R.body(-4, -2)], m, (x, y) => 0.26 + Math.min(0.3, Math.hypot(x - elbow[0], y - elbow[1]) / (40 * k)));
+  for (let i = 0; i < tips.length - 1; i++) panel(tips[i], tips[i + 1], i);
+  f.next();
+  R.muscle(root, elbow, 1.8, 1.9, 1.1, bone, 0.3);
+  R.limb(elbow, wrist, 1.2, 0.95, bone);
+  for (const t of tips) {
+    const knuck = R.beside(wrist, t, 0.42);
+    R.limb(wrist, knuck, 0.75, 0.6, bone);
+    R.limb(knuck, t, 0.6, 0.2, bone);
+    R.dot(knuck, bone, 0.95);
+    R.stroke(t, R.beside(wrist, t, 1.12), BONE, 0.7);
+  }
+  R.ball(elbow, 1.2, 1.1, bone);
   f.bias -= 0.12;
-  R.stroke(wrist, toward(wrist, up - 40, 2.4 * k), BONE, 0.8); // the thumb claw
+  f.tube([wrist, toward(wrist, up - 30, 1.8 * k), toward(toward(wrist, up - 30, 1.8 * k), up + 20, 1.6 * k)], 0.6 * k, 0.2 * k, P.stone > 0.5 ? STONE : BONE); // the thumb claw
   void J;
 }
 
 export function gargoyle(P: Pose, cracks: number, cell: Cell = GARGOYLE_CELL): FormCanvas {
   const f = new FormCanvas(cell.w, cell.h);
   const R = new Rig(f, P, BUILD, cell), J = R.J, k = BUILD.k;
-  const hide = mat(P, HIDE), belly = mat(P, BELLY);
+  const hide = mat(P, HIDE), belly = mat(P, BELLY), claw = P.stone > 0.5 ? STONE : BONE;
+  const F = (x: number, y: number) => R.face(x * 1.1, y * 1.1), K = (x: number, y: number) => R.body(x, y);
+  /** Three hooked talons off the end of a hand or foot. */
+  const talons = (p: V, deg: number, len: number) => {
+    f.next();
+    for (let i = 0; i < 3; i++) {
+      const a = deg - 28 + i * 28, m = R.at(p, a, len);
+      R.limb(p, m, 1, 0.75, hide);
+      f.tube([m, R.at(m, a + 14, 1), R.at(R.at(m, a + 14, 1), a + 56, 1.3)], 0.6 * k, 0.15 * k, claw);
+    }
+  };
+  const limbs = (side: 'N' | 'F', which: 'leg' | 'arm') => {
+    if (which === 'leg') {
+      R.leg(side, hide, hide);
+      const ft = side === 'N' ? J.footN : J.footF, up = P.air > 2;
+      talons(R.at(ft, up ? 40 : 8, BUILD.foot - 1.6), up ? 60 : 6, 2);
+      R.stroke(R.at(ft, 170, 1.6), R.at(ft, 150, 3.2), claw, 0.85, 1.4); // the spur at its heel
+    } else {
+      R.arm(side, hide, hide);
+      const [el, h, a] = side === 'N' ? [J.elN, J.handN, P.an2] : [J.elF, J.handF, P.af2];
+      R.limb(el, R.at(el, a + P.lean + 160, 3), 1.2, 0.2, claw); // elbow spike
+      talons(R.at(h, a + P.lean, 0.8), a + P.lean, 1.8);
+    }
+  };
   R.dim(-0.22, () => wingDraw(R, P, 'F'));
-  // the tail: a long whip over the back, ending in a spade
-  f.next();
+  // the tail: a long whip ridged with spines, ending in a barbed spade
   // `tail` swings the whole tail up and over; at rest it trails low in a lazy S
-  let tp = R.body(-3.6, -0.6), ta = 160 + P.tail - P.sway * 10;
-  for (let i = 0; i < 8; i++) {
-    const q = toward(tp, ta, 2.2 * k);
-    R.limb(tp, q, 1.7 - i * 0.16, 1.5 - i * 0.16, hide);
-    tp = q;
-    ta += (i < 4 ? -6 : 14) + P.tail * 0.08;
+  const pts: V[] = [K(-3.6, -0.6)];
+  let ta = 160 + P.tail - P.sway * 10;
+  for (let i = 0; i < 12; i++) {
+    pts.push(toward(pts[i], ta, 1.5 * k));
+    ta += (i < 6 ? -4 : 9.4) + P.tail * 0.053;
   }
-  f.poly([toward(tp, ta - 90, 2.2 * k), toward(tp, ta, 4.2 * k), toward(tp, ta + 90, 2.2 * k), toward(tp, ta + 180, 0.8 * k)], P.stone > 0.5 ? STONE : BONE, 0.6);
+  f.next();
+  f.tube(pts, 1.9 * k, 0.55 * k, hide);
+  for (let i = 1; i < 11; i += 2) R.stroke(R.beside(pts[i], pts[i + 1], 0, 1 - i * 0.05), R.beside(pts[i], pts[i + 1], -0.3, 2.4 - i * 0.1), claw, 0.7);
+  const tp = pts[12];
+  f.plate([toward(tp, ta - 120, 2.6 * k), toward(tp, ta, 5 * k), toward(tp, ta + 120, 2.6 * k), toward(tp, ta + 180, 0.4 * k)], claw, 1);
   R.dim(-0.22, () => {
-    R.leg('F', hide, hide);
-    R.arm('F', hide, hide);
+    limbs('F', 'leg');
+    limbs('F', 'arm');
   });
-  // body
+  // body: a barrel of a chest, slabbed belly plates, a ridge of spines
   R.torso(hide);
   f.next();
-  R.ball(R.body(1.8, -6.4), 4.4, 5.4, belly, P.lean, 0.8);
-  for (let i = 0; i < 4; i++) R.groove(R.body(0.4, -9 + i * 2), R.body(4.4, -9.4 + i * 2), -0.18); // plated belly
-  R.leg('N', hide, hide);
-  // talons on the near foot
-  for (let i = 0; i < 3; i++) R.stroke(R.at(J.footN, 0, BUILD.foot - 0.6), R.at(J.footN, 0 + (i - 1) * 30 + 30, BUILD.foot + 1.6), BONE, 0.85);
-  // the head: horns, a heavy brow, a gaping spout of a mouth
-  f.next();
-  R.limb(R.face(-1, -2.4), R.face(-4, -3), 1.4, 1, hide);
-  let hp = R.face(-2.6, -2.8), ha = -160 + P.lean + P.head;
-  for (let i = 0; i < 5; i++) {
-    const q = toward(hp, ha, 1.6 * k);
-    R.limb(hp, q, 1.3 - i * 0.2, 1.1 - i * 0.2, P.stone > 0.5 ? STONE : BONE);
-    hp = q;
-    ha -= 40;
+  f.tube([K(2.4, -11.6), K(3, -7.6), K(2, -3), K(0.6, 0)], 3.4 * k, 2.2 * k, belly);
+  for (let i = 0; i < 6; i++) {
+    R.groove(K(-0.6 - i * 0.2, -10 + i * 1.9), K(6.4 - i * 0.6, -10.6 + i * 1.9), -0.26);
+    R.groove(K(-0.6 - i * 0.2, -9.4 + i * 1.9), K(6.2 - i * 0.6, -10 + i * 1.9), 0.14);
   }
+  f.shade(K(-3, -8), K(-2.6, -2), 1.8 * k, -0.16);
+  for (let i = 0; i < 5; i++) {
+    const q = K(-4.6 - Math.sin(i * 0.8) * 1.4, -1.4 - i * 2.3);
+    f.next();
+    R.limb(q, R.at(q, 200 + P.lean, 2 + (i === 3 ? 0.8 : 0)), 0.9, 0.15, hide);
+  }
+  limbs('N', 'leg');
+  // the head: ram's horns, a brow like a gutter, bat ears, a spout of a mouth
+  R.dim(-0.2, () => {
+    f.next();
+    f.tube(strand(F(-0.6, -2.6), -118 + P.lean + P.head, 6, 1.4 * k, -80, 0), 1.2 * k, 0.2 * k, claw);
+  });
   f.next();
-  R.ball(J.head, 4, 3.6, hide, P.lean + P.head);
-  R.limb(R.face(0.4, 0.2), R.face(4.4, 0.8), 2.6, 2, hide); // snout
+  f.poly([F(-1.4, -1.6), F(-5.4 - P.sway, -4), F(-4.4 - P.sway, -0.6), F(-1.6, 0.8)], hide, 0.62); // near ear
+  f.poly([F(-1.8, -1), F(-4.4 - P.sway, -2.8), F(-3.6 - P.sway, -0.8), F(-1.8, 0.2)], belly, 0.3);
   f.next();
-  f.poly([R.face(1, 1), R.face(5.2, 0.8 + P.mouth * 0.4), R.face(4.6, 2.4 + P.mouth * 1.8), R.face(1, 2.2)], INK, 0.2); // the spout mouth, always open
-  for (let t = 1.6; t < 4.8; t += 1) R.stroke(R.face(t, 1.1), R.face(t, 1.8), BONE, 0.85);
+  R.ball(F(-0.2, -0.2), 3.9, 3.5, hide, P.lean + P.head);
+  f.tube([F(0.4, 0), F(3, 0.2), F(4.8, 0.2)], 2.6 * k, 1.7 * k, hide);
+  const jaw = Math.max(0.25, P.mouth);
   f.next();
-  R.limb(R.face(0.6, 2.6), R.face(4.4, 2.6 + P.mouth * 2), 1.2, 1, hide); // jaw
-  R.ball(R.face(1.6, -1.8), 2.4, 1.1, hide, P.lean + P.head - 6); // brow
+  f.poly([F(0.8, 1), F(5.6, 0.8), F(5 - jaw * 0.6, 2 + jaw * 2.2), F(1, 2.4 + jaw * 0.6)], INK, 0);
+  f.stroke(...F(1.6, 2 + jaw * 0.6), ...F(4, 1.8 + jaw * 1.4), TONGUE, 0.5, 2);
+  f.next();
+  f.tube([F(0.2, 2.6), F(2.4, 3 + jaw * 1), F(4.8 - jaw * 0.6, 2.2 + jaw * 2.3)], 1.25 * k, 0.85 * k, hide); // jaw
+  for (let i = 0; i < 4; i++) R.stroke(F(2 + i * 0.9, 2.2 + jaw * (0.7 + i * 0.4)), F(2 + i * 0.9, 1.3 + jaw * (0.6 + i * 0.4) - (i === 3 ? 0.9 : 0)), claw, 0.9);
+  f.next();
+  f.tube([F(1, 1), F(3.4, 1), F(5.8, 0.6)], 0.8 * k, 0.8 * k, hide); // the lip, curled off its fangs
+  for (let i = 0; i < 4; i++) R.stroke(F(1.8 + i * 1.1, 1.5), F(1.9 + i * 1.1, i === 3 ? 3.4 : 2.3), claw, 1);
+  R.ball(F(5.2, -0.6), 1.3, 1, hide, P.lean + P.head); // a flat snub nose
+  R.dot(F(5.6, -0.4), INK, 0);
+  R.dot(F(4.8, -0.4), INK, 0);
+  R.groove(F(2.8, -0.6), F(4.4, 0.2), -0.2);
+  f.next();
+  f.poly([F(1, -1.8), F(3.6, -0.9), F(3, 0), F(1.4, -0.4)], INK, 0);
   if (P.stone < 0.5) {
-    R.dot(R.face(2.2, -0.8), EYE, 0.95);
-    R.dot(R.face(2.9, -0.8), EYE, 0.7);
-  } else R.groove(R.face(1.8, -0.8), R.face(3.2, -0.8), -0.3);
-  R.limb(R.face(-0.6, -1), R.face(-2.6, -0.4), 1.2, 0.3, hide); // a frilled ear
-  // near arm and wing
-  R.arm('N', hide, hide);
-  for (let i = 0; i < 3; i++) R.stroke(R.at(J.handN, P.an2 + P.lean, 0.8), R.at(J.handN, P.an2 + P.lean - 30 + i * 30, 2.8), BONE, 0.9);
+    R.dot(F(2, -0.9), EYE, 0.95);
+    R.dot(F(2.8, -0.7), EYE, 0.7);
+  }
+  f.tube([F(-0.6, -2.4), F(1.6, -2.1), F(4, -1.1)], 1 * k, 0.6 * k, hide); // the brow
   f.next();
-  R.ball(J.shN, 3.2, 2.8, hide, P.lean);
+  const hn = strand(F(-1.2, -2.6), -138 + P.lean + P.head, 8, 1.5 * k, -210, 0);
+  f.tube(hn, 1.6 * k, 0.25 * k, claw);
+  for (let i = 1; i < 6; i++) R.groove(R.beside(hn[i], hn[i + 1], 0, -1.4), R.beside(hn[i], hn[i + 1], 0, 1.4), -0.24);
+  // near arm and wing
+  limbs('N', 'arm');
+  f.next();
+  R.ball(J.shN, 3.4, 3, hide, P.lean);
+  R.groove(R.at(J.shN, -140 + P.lean, 2.4), R.at(J.shN, 60 + P.lean, 2.4), -0.14);
+  for (const a of [-150, -115, -80]) R.limb(R.at(J.shN, a + P.lean, 2.6), R.at(J.shN, a + P.lean, 4.4), 0.7, 0.15, hide);
   wingDraw(R, P, 'N');
   // moss in the hollows (only while it is living stone)
   const rnd = rng(31);

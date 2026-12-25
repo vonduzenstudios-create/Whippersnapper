@@ -4,18 +4,19 @@
 // Channels: `a` = the lash's angle, `b` = how far it is paid out (0..1), `c` = the fan open (0..1).
 // `dissolve` frames are her bursting into bats: pixels drop away by a fixed noise.
 import { SheetBuilder, PixelCanvas } from '../pixel';
-import { FormCanvas, ramp, made } from '../form';
+import { FormCanvas, made, ramp, strand } from '../form';
 import { Rig, Build, Cell, Pose, STAND, V, keyed, bake, wave, pose } from '../puppet';
 import { GOLD, INK, RIM, toward } from './common';
 
 export const DUCHESS_CELL: Cell = { w: 196, h: 108, ax: 70, ay: 102 };
 const BUILD: Build = { k: 1.3, torso: 12.5, hipR: 3.8, chestR: 4.8, neck: 2.4, headR: 3.2, arm: [7.6, 7.2, 1.7, 1.3], leg: [9.6, 9.4, 2.2, 1.6], foot: 3.6, shoulder: 1.4, hipW: 1 };
 
-const SKIN = ramp('#3a3040', '#6a5c6c', '#a092a0', '#cec2c8', '#ece4e4', '#fffafa');
-const GOWN = made('cloth', '#08040a', '#160a14', '#24101e', '#36182a', '#4c2236');
-const WINE = made('cloth', '#1a0208', '#3c0612', '#640c1c', '#8e1828', '#b82e38');
+const SKIN = ramp('#342a44', '#665878', '#a090a8', '#d0c0cc', '#f0e4e4', '#fffaf6');
+const GOWN = made('cloth', '#06040a', '#120c1a', '#20162e', '#342444', '#4e385e', '#745680');
+const WINE = made('cloth', '#1a0208', '#42081a', '#700e24', '#a01c32', '#cc3a42', '#ec7468');
 const HAIR = ramp('#060408', '#120c14', '#201824', '#302636');
 const BLOOD = ramp('#2a0004', '#5c0410', '#9a0a18', '#d02030', '#ff6060');
+const FANG = ramp('#f0f0f0', '#ffffff');
 const EYE = ramp('#600008', '#e01020', '#ff9090');
 const LACE = ramp('#2a2228', '#5a4e56', '#8e8288', '#c2b6b8');
 
@@ -41,59 +42,103 @@ function lash(R: Rig, from: V, deg: number, len: number, curl: number) {
 export function duchess(P: Pose, cell: Cell = DUCHESS_CELL): FormCanvas {
   const f = new FormCanvas(cell.w, cell.h);
   const R = new Rig(f, P, BUILD, cell), J = R.J, k = BUILD.k;
-  // the gown's train behind her
+  const F = (x: number, y: number) => R.face(x, y), K = (x: number, y: number) => R.body(x, y);
+  // the gown's train, pooling along the floor behind her
+  const px = J.pelvis[0], floor = cell.ay - 1, drag = P.sway * 3;
   f.next();
-  for (let i = 0; i < 4; i++) R.limb(R.body(-2, 2 + i * 2), [J.pelvis[0] - (8 + i * 3 + P.sway * 3) * k, cell.ay - 1 - i * 0.6], 1.8 + i * 0.4, 1.6, GOWN, 0.8, () => (i % 2 ? -0.05 : 0.04));
-  // far arm and the lace fan
+  f.cloth([
+    [K(-3, 0), [px - 6 * k, floor - 9 * k], [px - (10 + drag) * k, floor - 3 * k], [px - (18 + drag * 1.6) * k, floor - 1.4 * k]],
+    [K(-2, 1), [px - 4 * k, floor - 6 * k], [px - (9 + drag) * k, floor - 1.6 * k], [px - (19.6 + drag * 1.6) * k, floor]],
+    [K(0, 2), [px - 2 * k, floor - 3 * k], [px - 6 * k, floor], [px - (14 + drag) * k, floor]],
+  ], GOWN, { folds: 2.4, lining: WINE, trim: GOLD, trimAt: 0.95 });
   R.dim(-0.16, () => {
     R.arm('F', GOWN, SKIN);
+    f.next();
+    R.limb(R.beside(J.elF, J.handF, 0.5), R.beside(J.elF, J.handF, 0.86), 1.5, 2.6, GOWN, 0.8);
+    R.stroke(R.beside(J.elF, J.handF, 0.9, -2.4), R.beside(J.elF, J.handF, 0.9, 2.4), LACE, 0.9, 1.4);
   });
+  // the fan: black lace on gilt ribs
+  const fh = J.handF, open = P.c, n = 8;
   f.next();
-  const fh = J.handF, open = P.c;
-  for (let i = 0; i < 7; i++) {
-    const ang = -110 + P.lean + (i - 3) * (6 + open * 16);
-    const tip = toward(fh, ang, 7 * k);
-    f.poly([fh, toward(fh, ang - 3 - open * 6, 7 * k), tip, toward(fh, ang + 3 + open * 6, 7 * k)], i % 2 ? LACE : WINE, 0.5 + (i % 2) * 0.15);
+  for (let i = 0; i < n; i++) {
+    const ang = -110 + P.lean + (i - (n - 1) / 2) * (5 + open * 13), w = 3 + open * 6.5;
+    f.poly([fh, toward(fh, ang - w, 7.6 * k), toward(fh, ang, 8.6 * k), toward(fh, ang + w, 7.6 * k)], i % 2 ? WINE : GOWN, (x, y) => 0.34 + Math.hypot(x - fh[0], y - fh[1]) / (22 * k) + (i % 2) * 0.1);
+    if (i % 2 || open > 0.5) R.stroke(toward(fh, ang, 2.4 * k), toward(fh, ang, 7 * k), GOLD, 0.6);
+    R.stroke(toward(fh, ang - w, 7.6 * k), toward(fh, ang, 8.8 * k), LACE, 0.8);
+    R.stroke(toward(fh, ang, 8.8 * k), toward(fh, ang + w, 7.6 * k), LACE, 0.6);
   }
   R.ball(fh, 1, 1, GOLD);
-  // the skirt: a full bell of black over a wine-red underskirt
-  R.robe(WINE, 16.6, 7.6, BUILD.hipR * 1.2, 5);
-  R.robe(GOWN, 16, 6.6, BUILD.hipR * 1.1, 6);
-  // the bodice, laced with gold, a ruby at the throat
+  // the skirt: a bell of black over wine-red, held open at the front, roses of lace down the split
+  R.robe(WINE, 16.6, 8, BUILD.hipR * 1.1, 6, { x: 1.4, trim: LACE, trimAt: 0.93 });
+  const sw = P.sway, hem = floor - 0.4;
+  f.next();
+  f.cloth([0, 1, 2, 3, 4].map((i) => { // the black overskirt sweeps back from her hip
+    const u = i / 4, x1 = -9.4 + u * 9.6;
+    return [K(-3.8 + u * 5.4, -0.8), K(-6.4 + u * 7, 3 - u), [px + (x1 * 0.9 - sw) * k, J.pelvis[1] + 9 * k], [px + (x1 - sw * 2) * k, Math.min(hem, J.pelvis[1] + (16.6 - u * 0.8) * k)]] as V[];
+  }), GOWN, { folds: 3.4, trim: GOLD, trimAt: 0.95 });
+  for (let i = 0; i < 4; i++) {
+    const p: V = [px + (1.4 - i * 0.3 - sw * i * 0.5) * k, J.pelvis[1] + (1.6 + i * 3.4) * k];
+    R.ball(p, 0.95 + i * 0.12, 0.9, LACE);
+    R.dot(p, BLOOD, 0.6);
+  }
+  // the bodice: boned, laced with gold, cut low and square under a rope of garnets
   R.torso(GOWN, SKIN);
   f.next();
-  R.ball(R.body(1, -BUILD.torso + 1.6), 3, 1.6, SKIN, P.lean); // bare shoulders and collarbone
-  for (let i = 0; i < 4; i++) R.stroke(R.body(1.4, -9 + i * 2), R.body(3.6, -8 + i * 2), GOLD, 0.7);
-  R.stroke(R.body(-3.6, -1), R.body(3.6, -1), GOLD, 0.6, 1);
-  R.ball(R.at(J.neck, 90 + P.lean, 1.4), 0.9, 0.9, BLOOD);
-  // the high winged collar standing up behind her head
-  f.next();
-  const back = R.body(-1.4, -BUILD.torso - 0.6);
-  for (let i = 0; i < 5; i++) {
-    const ang = -150 + i * 24 + P.lean;
-    f.poly([back, toward(back, ang - 9, 6.6 * k), toward(back, ang, 8.2 * k), toward(back, ang + 9, 6.6 * k)], i % 2 ? WINE : GOWN, 0.4 + i * 0.04);
+  R.limb(K(-2.4, -BUILD.torso + 0.6), K(3.4, -BUILD.torso + 0.8), 1.9, 1.9, SKIN);
+  R.limb(J.chest, J.neck, 1.5, 1.2, SKIN);
+  R.groove(K(0.6, -BUILD.torso - 0.6), K(3, -BUILD.torso + 1.4), -0.16);
+  f.plate([K(-3.8, -10.2), K(0.6, -9.6), K(4.6, -10.4), K(4.8, -7.6), K(2.8, -0.8), K(1, 1.6), K(-2.4, -0.4), K(-4, -6)], GOWN, 1.15, GOLD);
+  R.groove(K(-1.6, -9), K(-0.8, -0.8), 0.16);
+  f.poly([K(1, -9.4), K(3.4, -9.8), K(2.2, 0)], WINE, 0.62);
+  for (let i = 0; i < 4; i++) {
+    R.stroke(K(1.2 + i * 0.1, -8.6 + i * 2), K(3.2 - i * 0.2, -7.6 + i * 2), GOLD, 0.95);
+    R.stroke(K(3.2 - i * 0.2, -8.6 + i * 2), K(1.2 + i * 0.1, -7.6 + i * 2), GOLD, 0.6);
   }
-  // head: pale, sharp, hair pinned high, red eyes
   f.next();
-  R.ball(J.head, 3.2, 3.6, SKIN, P.lean + P.head);
-  R.limb(R.face(1.6, 1.6), R.face(2.8, 3.2), 1.4, 0.7, SKIN); // a sharp chin
-  R.dot(R.face(2.2, -0.4), EYE, 0.95);
-  R.dot(R.face(2.9, -0.4), EYE, 0.7);
-  R.groove(R.face(1.6, -1.2), R.face(3, -1.4), -0.3); // the brow
-  R.groove(R.face(2.2, 2), R.face(3, 2), -0.35); // lips
-  R.dot(R.face(2.6, 2.1), BLOOD, 0.7);
-  if (P.mouth > 0.5) R.stroke(R.face(2.4, 2.2), R.face(2.5, 2.9), ramp('#f0f0f0', '#ffffff'), 1); // a fang
+  for (let i = 0; i < 5; i++) R.dot(K(-0.6 + i * 1.1, -BUILD.torso + 0.4 + Math.sin((i / 4) * 3.1) * 1.6), BLOOD, i === 2 ? 1 : 0.6);
+  R.ball(K(1.6, -BUILD.torso + 2.4), 0.9, 1, BLOOD);
+  // the high winged collar standing up behind her head, red within
   f.next();
-  R.ball(R.face(-1.2, -2.4), 3.2, 2.6, HAIR, P.lean + P.head);
-  R.ball(R.face(-2.4, -5.4), 2.2, 2.4, HAIR, P.lean + P.head); // the pinned coil
-  R.limb(R.face(0.6, -3.2), R.face(2.4, -1.4), 1.4, 0.6, HAIR); // swept over the brow
-  R.stroke(R.face(-3, -1), R.face(-4.4 - P.sway * 2, 4), HAIR, 0.4, 1); // a loose strand
-  R.ball(R.face(-2.2, -7.4), 0.8, 0.8, GOLD); // a pin
-  // near arm: a long glove, and the lash
+  const back = K(-1.6, -BUILD.torso - 0.2);
+  for (let i = 0; i < 5; i++) {
+    const ang = -168 + i * 21 + P.lean, long = 9.4 - Math.abs(i - 2) * 0.7;
+    f.poly([back, toward(back, ang - 13, (long - 1.6) * k), toward(back, ang, long * k), toward(back, ang + 13, (long - 1.6) * k)], WINE, 0.3 + i * 0.09);
+    R.stroke(back, toward(back, ang, (long - 0.6) * k), GOWN, 0.5);
+    R.stroke(toward(back, ang - 13, (long - 1.4) * k), toward(back, ang, long * k), GOLD, 0.85);
+    R.stroke(toward(back, ang, long * k), toward(back, ang + 13, (long - 1.4) * k), GOLD, 0.6);
+  }
+  // hair down her back, then the face: pale, fine boned, red eyes under heavy lids
+  f.next();
+  for (let i = 0; i < 4; i++) f.tube(strand(F(-1.8 - i * 0.4, -0.6), 104 + i * 9 + P.sway * 34, 6, (1.5 + i * 0.1) * k, 12, 14, P.sway * 0.2 + i * 0.2), 1.1 * k, 0.3 * k, HAIR);
+  R.visage(SKIN, { eye: EYE, dark: INK, lips: BLOOD, brow: HAIR, nose: 0.05, gaunt: 0.7, jaw: 1, ear: false, glow: true });
+  R.dot(F(0.9, 0.5), INK, 0.9); // a beauty mark
+  if (P.mouth > 0.5) for (const x of [1.9, 2.7]) R.stroke(F(x, 1.6), F(x, 2.4), FANG, 1);
+  f.next();
+  R.ball(F(-1.1, -2.2), 3.3, 2.5, HAIR, P.lean + P.head - 14);
+  f.tube([F(1.6, -3), F(2.4, -1.8), F(-0.4, -1.4), F(-1.6, 0.4)], 0.9 * k, 0.45 * k, HAIR); // swept over the brow and back past the ear
+  R.ball(F(-2.2, -5.2), 2.4, 2.6, HAIR, P.lean + P.head); // the pinned coil
+  R.ball(F(-2.6, -7.6), 1.4, 1.4, HAIR);
+  for (const y of [-6.2, -5, -3.8]) R.groove(F(-4.4, y + 0.6), F(0, y - 0.4), y === -5 ? 0.24 : -0.16);
+  // a coronet of gold and garnets
+  f.next();
+  f.tube([F(-3.4, -3.6), F(-0.6, -4.4), F(2, -3.4)], 0.5 * k, 0.45 * k, GOLD);
+  for (let i = 0; i < 4; i++) {
+    const p = F(-2.8 + i * 1.5, -4 - Math.sin((i / 3) * 3.1) * 0.5);
+    R.stroke(p, R.at(p, -96 + i * 8 + P.lean, i === 2 ? 2.4 : 1.6), GOLD, 0.95);
+    R.dot(p, BLOOD, 0.8);
+  }
+  R.dot(F(-0.9, 1.6), GOLD, 1); // an earring
+  // near arm: a gigot sleeve, lace at the wrist, and the lash
   R.arm('N', GOWN, SKIN);
+  f.next();
+  R.muscle(J.shN, R.beside(J.shN, J.elN, 0.8), 2, 2.7, 1.5, GOWN, 0.35);
+  for (const s of [-0.9, 0.7]) R.groove(R.beside(J.shN, J.elN, 0.02, s), R.beside(J.shN, J.elN, 0.72, s * 0.8), s < 0 ? 0.18 : -0.18);
+  R.stroke(R.beside(J.shN, J.elN, 0.84, -1.5), R.beside(J.shN, J.elN, 0.84, 1.5), GOLD, 0.8);
+  f.next();
+  R.limb(R.beside(J.elN, J.handN, 0.56), R.beside(J.elN, J.handN, 0.86), 1.4, 2.4, GOWN, 0.8);
+  R.stroke(R.beside(J.elN, J.handN, 0.9, -2.3), R.beside(J.elN, J.handN, 0.9, 2.3), LACE, 0.9, 1.4);
   if (P.b > 0.02) lash(R, J.handN, P.a, 6 + P.b * 66, P.b > 0.7 ? 1 - P.sway * 3 : 9);
-  else R.ball(J.handN, 1.3, 1.3, BLOOD); // a bead of it in her palm
-  void INK;
+  else R.ball(R.at(J.handN, 0, 1.4), 1.3, 1.3, BLOOD); // a bead of it in her palm
   return f;
 }
 

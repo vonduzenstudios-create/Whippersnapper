@@ -37,6 +37,7 @@ export function starreader(P: Pose, cell: Cell = STARREADER_CELL, k = BUILD.k): 
     line.forEach((s, i) => {
       const p = K(s[0] - drift(s[1]), s[1]);
       if (i) R.groove(K(line[i - 1][0] - drift(line[i - 1][1]), line[i - 1][1]), p, 0.1 + P.b * 0.08);
+      if (!f.filled(...p)) return; // sat down, the robe is shorter than its pattern
       R.dot(p, i % 2 ? GOLD : STAR, 0.55 + P.b * 0.45);
       if (i % 2 === 0) for (const a of k > 2 ? [0, 90, 180, 270] : []) R.dot(R.at(p, a, 0.5), GOLD, 0.6);
     });

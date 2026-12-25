@@ -3,15 +3,17 @@
 // stag, antlers and all: black eye pits with a pinprick of light in each, and a jaw that unhinges.
 // Channels: `mouth` = the jaw (0 shut .. 1 unhinged), `a` = how far the claws are hooked (0 open .. 1 curled).
 import { SheetBuilder } from '../pixel';
-import { FormCanvas, ramp } from '../form';
+import { FormCanvas, made, ramp, strand } from '../form';
 import { Rig, Build, Cell, Pose, STAND, V, keyed, bake, wave, pose } from '../puppet';
 import { BONE, INK, RIM } from './common';
 
 export const GHOUL_CELL: Cell = { w: 210, h: 156, ax: 94, ay: 148 };
 const BUILD: Build = { k: 1.8, torso: 12, hipR: 3.2, chestR: 4.8, neck: 2.4, headR: 3, arm: [11, 11, 2, 1.4], leg: [9, 10, 2.4, 1.6], foot: 3.6, shoulder: 1.6, hipW: 1 };
 
-const SKIN = ramp('#121014', '#26242a', '#403e44', '#605e64', '#888688', '#b2b0aa');
-const CLAW = ramp('#040306', '#100c12', '#221a20');
+const SKIN = made('hide', '#0c0a12', '#1e1a28', '#383240', '#585058', '#807670', '#aca08c', '#d8ccac');
+const CLAW = ramp('#040306', '#120e16', '#2a222c', '#5a4e58');
+const HAIR = made('fur', '#060408', '#110d16', '#201a28', '#362c3e', '#524658');
+const MOSS = ramp('#141c10', '#2c3a1c', '#4c5e2c', '#768648');
 const EYE = ramp('#7a1010', '#ff6040', '#fff0d0');
 
 const BASE: Pose = pose(STAND, { lean: 38, head: -30, an1: 40, an2: 30, af1: 50, af2: 40, ln1: 70, ln2: 120, lf1: 60, lf2: 115, mouth: 0, a: 0.6 });
@@ -19,59 +21,122 @@ const BASE: Pose = pose(STAND, { lean: 38, head: -30, an1: 40, an2: 30, af1: 50,
 export function ghoul(P: Pose, cell: Cell = GHOUL_CELL): FormCanvas {
   const f = new FormCanvas(cell.w, cell.h);
   const R = new Rig(f, P, BUILD, cell), J = R.J;
-  /** A long-fingered claw: three hooked black talons. */
+  const k = BUILD.k, F = (x: number, y: number) => R.face(x * 1.15, y * 1.15), K = (x: number, y: number) => R.body(x, y);
+  /** A long-fingered claw: four thin fingers, knuckled, black to the second joint and hooked. */
   const claw = (hand: V, dirDeg: number) => {
     f.next();
-    for (let i = 0; i < 3; i++) {
-      const a = dirDeg - 24 + i * 22, mid = R.at(hand, a, 2.6), tip = R.at(mid, a + 50 * P.a + 20, 2.4);
-      R.limb(hand, mid, 0.5, 0.36, SKIN);
-      R.limb(mid, tip, 0.34, 0.12, CLAW);
+    R.ball(hand, 1.5, 1.2, SKIN, dirDeg);
+    for (let i = 0; i < 4; i++) {
+      const a = dirDeg - 34 + i * 21, long = 3 + (i === 1 || i === 2 ? 0.7 : 0);
+      const m = R.at(hand, a, long), n = R.at(m, a + 30 * P.a + 12, 2), t = R.at(n, a + 62 * P.a + 24, 2.6);
+      R.limb(hand, m, 0.62, 0.5, SKIN);
+      R.limb(m, n, 0.52, 0.42, CLAW);
+      f.tube([n, R.beside(n, t, 0.6, -0.4), t], 0.46 * k, 0.12 * k, CLAW);
+      R.dot(m, SKIN, 0.95);
+      R.stroke(n, R.beside(n, t, 0.5, -0.4), CLAW, 1);
     }
   };
-  R.dim(-0.22, () => {
-    R.leg('F', SKIN, SKIN);
-    R.arm('F', SKIN, SKIN);
-    claw(J.handF, P.af2 + P.lean);
-  });
-  R.leg('N', SKIN, SKIN);
-  R.torso(SKIN);
-  // the ribs: grooves across the chest, and a hollow belly under them
-  for (let i = 0; i < 5; i++) R.groove(R.body(-3.2, -BUILD.torso + 2 + i * 1.6), R.body(3.6, -BUILD.torso + 2.6 + i * 1.8), -0.24);
-  R.groove(R.body(0.4, -BUILD.torso + 1), R.body(0.8, -3), -0.16); // the breastbone
-  R.groove(R.body(-2.6, -2), R.body(2.6, -1.6), -0.3);
-  // the spine knuckles along the back
-  for (let i = 0; i < 5; i++) R.dot(R.body(-BUILD.chestR + 0.4, -BUILD.torso + 1 + i * 2.2), SKIN, 0.85);
-  // the head: a stag's skull, long in the snout, set low on the neck
-  f.next();
-  const snout = R.face(5.6, 2), jawEnd = R.face(5 - P.mouth * 1.6, 4.2 + P.mouth * 4.6);
-  R.ball(J.head, 2.8, 2.6, BONE, P.lean + P.head);
-  R.limb(R.face(0.6, 0.4), snout, 2.2, 1.1, BONE);
-  R.limb(R.face(0.4, 2.2), jawEnd, 1.3, 0.6, BONE); // the lower jaw
-  if (P.mouth > 0.2) {
-    R.limb(R.face(1.6, 2), R.face(4.2 - P.mouth, 3 + P.mouth * 2), 0.9, 0.5, INK); // the black of the open maw
-    for (let i = 0; i < 3; i++) R.stroke(R.face(2 + i * 1.2, 1.9), R.face(2 + i * 1.2, 2.6), BONE, 1);
-  }
-  R.ball(R.face(1, -0.6), 1, 0.9, INK); // the eye pit
-  R.dot(R.face(1.1, -0.6), EYE, 1);
-  R.groove(R.face(1.6, 0.8), R.face(5, 1.2), -0.18);
-  R.dot(R.face(5.2, 1.6), INK, 0.4); // a nostril
-  // antlers: two branching racks swept back from the brow
-  for (const [dim, lift] of [[-0.2, 8], [0, 0]] as [number, number][]) {
-    f.bias = dim;
+  /** An arm that is all sinew: two cords over a bone, a knot at the elbow, hair hanging off it. */
+  const arm = (side: 'N' | 'F') => {
+    const [sh, el, h, fore] = side === 'N' ? [J.shN, J.elN, J.handN, P.an2 + P.lean] : [J.shF, J.elF, J.handF, P.af2 + P.lean];
+    f.shade(sh, el, 4 * k, -0.22);
+    f.shade(el, h, 3.4 * k, -0.22);
     f.next();
-    const root = R.face(-0.6, -2.2), main = (u: number) => R.face(-1.4 - u * 10 + lift * 0.05, -2.6 - u * 6 - Math.sin(u * 3) * 1.6 + lift * 0.1);
-    let prev = root;
-    for (let i = 1; i <= 5; i++) {
-      const p = main(i / 5);
-      R.limb(prev, p, 0.7 - i * 0.08, 0.6 - i * 0.08, BONE);
-      if (i > 1 && i < 5) R.limb(p, R.at(p, -60 - i * 8 + P.lean * 0.4, 2.4 + (i % 2)), 0.4, 0.16, BONE); // tines
-      prev = p;
+    R.muscle(sh, el, 2.2, 1.9, 1, SKIN, 0.3);
+    R.muscle(el, h, 1.2, 1.7, 0.8, SKIN, 0.24, 0.3);
+    R.limb(el, R.at(el, fore + 150, 1.6), 1.1, 0.3, SKIN); // the elbow's point
+    for (const s of [-0.4, 0.7]) {
+      R.groove(R.beside(sh, el, 0.18, s), R.beside(sh, el, 0.9, s * 0.4), s < 0 ? 0.16 : -0.24);
+      R.groove(R.beside(el, h, 0.12, s), R.beside(el, h, 0.92, s * 0.4), s < 0 ? 0.16 : -0.24);
     }
-    f.bias = 0;
+    for (let i = 0; i < 5; i++) { // a fringe of dead hair under the forearm
+      const q = R.beside(el, h, 0.08 + i * 0.13, 0.9);
+      R.stroke(q, R.at(q, 96 + P.sway * 30 + (i % 3) * 8, 1.8 + (i % 2) * 1.2), HAIR, 0.5 + (i % 2) * 0.2);
+    }
+    claw(h, fore);
+  };
+  /** A deer's hind leg, starved: a wasted thigh, a high hock, a split hoof. */
+  const leg = (side: 'N' | 'F') => {
+    const [hp, kn, ft, shin] = side === 'N' ? [J.hipN, J.kneeN, J.footN, P.ln2] : [J.hipF, J.kneeF, J.footF, P.lf2];
+    const up = P.air > 2, hoof: V = up ? R.at(ft, shin - 40, 3.4) : [ft[0] + 2.2 * k, cell.ay - 1.4 * k];
+    f.shade(hp, kn, 4.4 * k, -0.2);
+    f.next();
+    R.muscle(kn, ft, 1.5, 1.7, 0.9, SKIN, 0.24, 0.4);
+    R.limb(ft, R.at(ft, shin + 30, 1.2), 1, 0.4, SKIN);
+    R.limb(ft, hoof, 1, 0.9, SKIN);
+    f.pelt(hp, R.beside(hp, kn, 0.9), 3 * k, 1.7 * k, HAIR, { len: 2.4 * k, fall: 0.4, seed: side === 'N' ? 2 : 3, gap: 3, sway: -0.3 - P.sway * 0.3 });
+    f.next();
+    const d = up ? shin - 30 : 0;
+    for (const s of [0, 1]) R.limb(R.at(hoof, d + 90, 0.2), R.at(R.at(hoof, d, 2.4 - s * 1.4), d + 90, 0.6), 1, 0.5, CLAW);
+    R.dot(R.at(hoof, d, 1.4), CLAW, 1);
+  };
+  R.dim(-0.22, () => {
+    leg('F');
+    arm('F');
+  });
+  leg('N');
+  // the trunk: a cage of ribs with the skin sucked in between, a belly gone to nothing
+  f.next();
+  R.ball(J.pelvis, 3.4, 2.4, SKIN, P.lean + 20);
+  R.limb(K(-0.6, -1), K(-0.4, -6), 1.9, 2.6, SKIN);
+  R.ball(K(0.4, -BUILD.torso + 2.6), 5 + P.breath * 0.4, 5.4, SKIN, P.lean - 14);
+  R.limb(J.chest, J.neck, 1.9, 1.4, SKIN);
+  for (let i = 0; i < 6; i++) {
+    const y = -BUILD.torso - 0.4 + i * 1.6, w = 5 - Math.abs(i - 2.4) * 0.6;
+    const pts: V[] = [K(-w + 0.8, y - 0.6), K(-1, y + 0.8), K(w - 1.4, y + 1.6), K(w - 0.2, y + 0.8)];
+    for (let j = 0; j < 3; j++) {
+      R.groove(pts[j], pts[j + 1], 0.2);
+      R.groove([pts[j][0], pts[j][1] + 1.2 * k * 0.6], [pts[j + 1][0], pts[j + 1][1] + 1.2 * k * 0.6], -0.36);
+    }
   }
-  // near arm: long, thin, knotted at the elbow
-  R.arm('N', SKIN, SKIN, SKIN);
-  claw(J.handN, P.an2 + P.lean);
+  f.shade(K(0.4, -3.4), K(2.6, -2.6), 1.6 * k, -0.3); // the hollow under them
+  R.groove(K(-3, -0.4), K(1.6, 0.8), 0.24); // hip bone
+  for (let i = 0; i < 7; i++) { // the spine
+    const q = K(-1.8 - Math.sin(i * 0.46) * 2.8, -0.6 - i * 1.9);
+    f.next();
+    R.limb(q, R.at(q, 200 + P.lean, 1.5), 0.85, 0.25, i % 2 ? SKIN : BONE);
+  }
+  // a ruff of black hair over the shoulders and up the neck
+  f.pelt(K(-3, -8), J.neck, 3 * k, 2.6 * k, HAIR, { len: (4.6 + P.mouth) * k, fall: 0.5 - P.mouth * 0.2, seed: 8, gap: 3, sway: -0.8 - P.sway * 0.6 });
+  // antlers: two branching racks swept back from the brow, hung with moss
+  const rack = (root: V, lift: number) => {
+    const beam = strand(root, -156 + lift + P.lean * 0.4, 8, 2 * k, 62, 0);
+    f.next();
+    f.tube(beam, 1 * k, 0.3 * k, BONE);
+    for (let i = 1; i < 8; i++) {
+      if (i % 2 === 0 && i < 7) continue;
+      const tine = strand(beam[i], -78 + i * 5 + lift + P.lean * 0.4, 3, (1.7 - i * 0.12) * k, 26, 0);
+      f.tube(tine, 0.62 * k, 0.15 * k, BONE);
+    }
+    for (const i of [3, 6]) f.tube(strand(beam[i], 92 + P.sway * 40, 3, 1.4 * k, 0, 18, P.sway * 0.2 + i), 0.45 * k, 0.2 * k, MOSS);
+  };
+  R.dim(-0.22, () => rack(F(0.2, -2.2), 20));
+  // the head: a stag's skull, long in the nose, teeth no stag ever had
+  const jaw = Math.max(0, P.mouth);
+  f.next();
+  if (jaw > 0.1) f.poly([F(0.4, 1), F(6.4, 1.8), F(5.4 - jaw * 1.6, 2.8 + jaw * 4.4), F(0.6, 2.8)], INK, 0);
+  f.next();
+  f.tube([F(-0.4, 1.8), F(2.4 - jaw * 0.6, 3 + jaw * 2.4), F(5.4 - jaw * 1.6, 2.9 + jaw * 4.4)], 1.1 * k, 0.6 * k, BONE);
+  for (let i = 0; i < 4; i++) {
+    const q = F(2 + i * 0.9 - jaw * (0.4 + i * 0.3), 2.5 + jaw * (2 + i * 0.75));
+    R.stroke(q, [q[0] + 0.3 * k, q[1] - (1 + (i % 2) * 0.7) * k], BONE, 0.95);
+  }
+  f.next();
+  R.ball(F(-0.2, -0.4), 2.9, 2.6, BONE, P.lean + P.head);
+  f.tube([F(0.6, -0.2), F(3.4, 0.7), F(6.6, 1.7)], 2.1 * k, 1 * k, BONE);
+  R.groove(F(1.4, -1.6), F(6.4, 0.7), 0.18);
+  R.groove(F(1.6, 1), F(6, 2.2), -0.24);
+  R.stroke(F(5, 1), F(6.6, 1.6), INK, 0.1, 1.6); // the long nostril
+  R.stroke(F(-1.6, -2), F(-0.4, 0.6), INK, 0.5); // a crack
+  for (let i = 0; i < 6; i++) R.stroke(F(1.8 + i * 0.85, 1.7 + i * 0.16), F(1.9 + i * 0.85, 2.7 + i * 0.16 + (i % 3 === 1 ? 0.9 : 0)), BONE, 1);
+  f.next();
+  f.poly([F(0.2, -1.2), F(2.2, -0.7), F(2, 0.7), F(0.6, 0.6)], INK, 0); // the eye pit, a coal in it
+  R.dot(F(1.3, -0.1), EYE, 1);
+  R.dot(F(1.8, 0), EYE, 0.6);
+  R.dot(F(0.8, -0.2), EYE, 0.1);
+  R.limb(F(0, -1.6), F(2.6, -0.9), 0.6, 0.4, BONE);
+  rack(F(-1, -2.2), 0);
+  arm('N');
   return f;
 }
 
