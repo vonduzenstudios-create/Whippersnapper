@@ -107,7 +107,12 @@ export class Gorgon extends BossBase implements Holder {
     this.guardT = p.guarding ? this.guardT + 1 : 0;
     const fast = this.phase === 2 ? 1.3 : 1;
     const dx = p.x - this.x;
-    let frame = A.idle[Math.floor(g.frame / 10) % 4];
+    /** A looping animation's frame, `ticks` game frames to each. */
+    const loop = (a: number[], ticks: number) => a[Math.floor(g.frame / ticks) % a.length];
+    const cover = loop(A.charge, 8);
+    /** The tail's blow, `t` frames after it starts: it lands at frame 24, then she holds. */
+    const lash = (t: number) => A.whip[Math.min(A.whip.length - 1, Math.floor(t / 4.5))];
+    let frame = loop(A.idle, 8);
     s.glow = 0;
     if (this.pat !== 'gaze') this.beam.hide();
     switch (this.pat) {
@@ -119,7 +124,7 @@ export class Gorgon extends BossBase implements Holder {
           g.bossIntro();
           g.shake(3, 30);
         }
-        if (this.pt > 70) frame = A.charge[0];
+        if (this.pt > 70) frame = cover;
         if (this.pt === 120) g.bossTalk();
         if (this.pt > 120) this.pick('slither');
         break;
@@ -153,7 +158,7 @@ export class Gorgon extends BossBase implements Holder {
           if (Math.abs(tx - this.x) < 3 || this.pt > 200) d.at = this.pt;
         } else {
           const t = this.pt - d.at;
-          frame = t < 24 ? A.charge[0] : A.whip[0];
+          frame = lash(t);
           if (t === 24) {
             g.audio.play('whip');
             this.setStatue(st, 2);
@@ -168,7 +173,7 @@ export class Gorgon extends BossBase implements Holder {
       }
       case 'whip': {
         // the tail, on a hunter she has caught
-        frame = this.pt < 22 ? A.charge[0] : A.whip[0];
+        frame = lash(this.pt);
         if (this.pt === 22) g.audio.play('whip');
         if (this.pt >= 22 && this.pt < 34 && p.alive) {
           const box = { x: this.x + this.facing * 52, y: this.floorY - 12, hw: 46, hh: 14 };
@@ -182,7 +187,7 @@ export class Gorgon extends BossBase implements Holder {
         break;
       }
       case 'venom': {
-        frame = A.charge[0];
+        frame = cover;
         this.facing = dx < 0 ? -1 : 1;
         if (this.pt === 30) {
           for (let i = 0; i < 3; i++) g.spawn(new EnemyShot(g, this.x, this.floorY - 90, clamp(dx / 62, -3.5, 3.5) + (i - 1) * 0.7, -3.2, 'slime', 12, 0.13));
@@ -194,7 +199,7 @@ export class Gorgon extends BossBase implements Holder {
       case 'gaze': {
         const sweep = this.phase === 2 ? GAZE_SWEEP * 1.7 : GAZE_SWEEP;
         if (this.pt < GAZE_TELL) {
-          frame = A.charge[0];
+          frame = cover;
           this.facing = dx < 0 ? -1 : 1;
           s.glow = (this.pt / GAZE_TELL) * 0.7;
           if (this.pt === 1) {
@@ -208,7 +213,7 @@ export class Gorgon extends BossBase implements Holder {
             g.flashWhite = 5;
           }
         } else if (this.pt < GAZE_TELL + sweep) {
-          frame = A.beam[0];
+          frame = loop(A.beam, 7);
           s.glow = 0.5;
           // the beam swings from the roof down to the floor at her feet's level (and, once
           // she's angry, back up again), always out the way she faces

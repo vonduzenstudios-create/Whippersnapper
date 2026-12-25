@@ -2,14 +2,15 @@
 // Grub and its moth, the Gravehand, the Rustling Tome, the Restless Chair and the Gallows
 // Spider. See art_beasts.ts for how the redraw keeps each enemy's timing.
 import { SheetBuilder, PixelCanvas } from './pixel';
-import { FormCanvas, ramp, Ramp, V } from './form';
+import { FormCanvas, made, ramp, Ramp, strand, V } from './form';
 
 const TAU = Math.PI * 2;
+const DEG = Math.PI / 180;
 const cycle = (n: number, draw: (t: number) => PixelCanvas) => Array.from({ length: n }, (_, i) => draw(i / n));
 
-const BONE = ramp('#342c2a', '#665e50', '#9a927a', '#c4bc9e', '#e2dabc', '#f8f4e0');
+const BONE = ramp('#2c2030', '#5e4a4c', '#94806c', '#c6b492', '#e8dcb8', '#fffbe6');
 const DARK = ramp('#0a0408', '#1c0a10', '#4a0a10');
-const DIRT = ramp('#160e08', '#3a2a1c', '#5a4030', '#7a5a40', '#987650');
+const DIRT = made('stone', '#160c14', '#341f22', '#583a30', '#7e5840', '#a47c58');
 const EYE_R = ramp('#901010', '#ff4040', '#ffb0a0');
 const EYE_Y = ramp('#a07010', '#ffd040', '#fff4b0');
 
@@ -21,7 +22,7 @@ function earth(f: FormCanvas, y: number, w: number, h = 3) {
 
 // ---------------------------------------------------------------- rot ooze
 
-const SLIME = ramp('#10200c', '#285018', '#4a8424', '#7ab838', '#b0e058', '#e8ffa8');
+const SLIME = ramp('#04241e', '#0c4a30', '#1f7a34', '#58b030', '#a8e048', '#f0ffa0');
 
 /**
  * Three sizes of ooze (big, mid, small): a glowing bead of gel with no limbs at all. Each has a
@@ -60,15 +61,17 @@ export function buildOozeSheet(): SheetBuilder {
     f.bias = 0.22;
     f.ball(16 - rx * 0.05, cy + ry * 0.2, rx * 0.42, ry * 0.4, SLIME, 0, 0.3);
     f.bias = 0;
-    // things caught inside, hanging in the gel: a little skull and a bone
+    // it runs: beads of it sliding down its flanks
+    for (const [u, w] of [[0.15, -0.72], [0.6, 0.62], [0.85, -0.3]]) f.stroke(16 + rx * w, cy + ry * (u - 0.4), 16 + rx * w * 1.04, cy + ry * (u - 0.1), SLIME, 0.85);
+    // things caught inside, hanging in the gel: a skull and a rib
     if (r > 6) {
       f.next();
       f.bias = -0.1;
-      f.ball(13, cy + 1, r * 0.24, r * 0.24, BONE);
-      f.limb(17, cy + 3, 20, cy + 1, 0.6, 0.6, BONE);
+      const big = r > 9;
+      f.disc(12, cy + 1, big ? 3.6 : 2.4, SLIME, 0.3);
+      f.stamp(big ? ['.bcc..', 'bcddc.', 'bxcxd.', 'bxcxd.', '.bcc..', '.xcx..'] : ['bcd', 'xcx', 'bcb'], { b: [BONE, 0.4], c: [BONE, 0.62], d: [BONE, 0.9], x: [SLIME, 0.05] }, 12, cy + 1, 2, 2, -0.3);
+      f.tube([[17, cy + 4], [19.4, cy + 3], [20.4, cy + 0.6]], 0.6, 0.5, BONE);
       f.bias = 0;
-      f.dot(12, cy + 1, SLIME, 0.1);
-      f.dot(14, cy + 1, SLIME, 0.1);
     }
     // bubbles rising in it, a wet highlight, two eyes
     f.next();
@@ -83,16 +86,17 @@ export function buildOozeSheet(): SheetBuilder {
   for (const [name, r] of sizes) {
     b.add(name, draw(r, 0), draw(r, 1));
     b.add(name + 'Air', draw(r, -0.8));
-    b.add(name + 'Pulse', ...cycle(8, (t) => draw(r, 0.22 * Math.sin(t * TAU)))); // swelling and settling as it sits
+    b.add(name + 'Pulse', ...cycle(8, (t) => draw(r, 0.26 * Math.sin(t * TAU)))); // swelling and settling as it sits
   }
   return b;
 }
 
 // ---------------------------------------------------------------- grave grub
 
-const FLESH = ramp('#4a2c28', '#8a6050', '#b89078', '#d8b8a0', '#f2dcc8');
-const SILK = ramp('#3e3a34', '#6a6458', '#928c7e', '#b8b0a0', '#dcd6c8');
-const SICK = ramp('#5a8020', '#c8f070'); // the glow inside a splitting cocoon
+const FLESH = ramp('#4a1c30', '#843a44', '#bc6c5c', '#e4a484', '#f8d4b0', '#fff2d8');
+const SILK = ramp('#342c3c', '#645a64', '#988c8a', '#c4b8a8', '#ece4d0');
+const SICK = ramp('#5a8020', '#c8f070');
+const SICK_VEIN = ramp('#4a1028', '#7a1c34'); // the glow inside a splitting cocoon
 
 export function buildGrubSheet(): SheetBuilder {
   const b = new SheetBuilder(32, 40, 16, 36);
@@ -111,13 +115,24 @@ export function buildGrubSheet(): SheetBuilder {
     for (let k = 0; k <= segs; k++) {
       const y = 36 - (k / segs) * (36 - top);
       f.next();
-      f.ball(16 + Math.sin(k * 0.8) * 1.5, y, 5 - Math.abs(k - 2) * 0.4, 3.4, FLESH);
+      const x = 16 + Math.sin(k * 0.8) * 1.5, w = 5.4 - Math.abs(k - 2) * 0.4;
+      f.ball(x, y, w, 3.6, FLESH);
+      f.dot(x + w * 0.5, y + 0.6, SICK_VEIN, 0.6); // a breathing hole in each ring
+      f.stroke(x - w, y, x - w - 1.6, y - 1, FLESH, 0.3); // bristles
+      f.stroke(x + w, y, x + w + 1.6, y - 1, FLESH, 0.6);
     }
     f.next();
     if (open) {
       // a ring of teeth round a red throat
-      f.disc(16, top, 4, DARK, 0.5);
-      for (let k = 0; k < 8; k++) f.dot(16 + Math.cos((k / 8) * TAU) * 3.5, top + Math.sin((k / 8) * TAU) * 3.5, BONE, 0.95);
+      f.disc(16.6, top, 5, FLESH, 0.3);
+      f.next();
+      f.disc(16.6, top, 4.2, DARK, 0.5);
+      f.disc(16.6, top, 1.8, DARK, 0);
+      for (let k = 0; k < 10; k++) {
+        const a = (k / 10) * TAU;
+        f.stroke(16.6 + Math.cos(a) * 4.2, top + Math.sin(a) * 4.2, 16.6 + Math.cos(a) * 2.6, top + Math.sin(a) * 2.6, BONE, k % 2 ? 0.95 : 0.7);
+      }
+      for (const s of [-1, 1]) f.tube([[16.6 + s * 4, top + 2], [16.6 + s * 6.6, top - 1], [16.6 + s * 4.6, top - 5]], 1.1, 0.4, BONE); // pincers
     } else f.stroke(14, top - 1, 18, top - 1, DARK, 0.5);
     earth(f, 36, 10); // churned earth at the hole
     return f.resolve();
@@ -127,19 +142,22 @@ export function buildGrubSheet(): SheetBuilder {
     const f = new FormCanvas(32, 40);
     for (let k = 0; k <= 6; k++) {
       f.next();
-      f.ball(5 + k * 3.6, 32 - Math.sin(k * 0.6 + ph) * 2 - (k === 6 ? 1 : 0), 2.6, 3.6, FLESH);
+      const x = 5 + k * 3.6, y = 32 - Math.sin(k * 0.9 + ph) * 2.4 - (k === 6 ? 1 : 0);
+      f.ball(x, y, 2.9, 3.4 + Math.sin(k * 0.9 + ph) * 0.5, FLESH);
+      f.dot(x, y + 1, SICK_VEIN, 0.6);
+      if (k < 5) f.stroke(x, y + 3, x - 0.6 + Math.sin(ph + k), y + 4.6, FLESH, 0.25); // stubs of legs
     }
     const lift = Math.sin(ph) * 1.2;
     f.next();
-    f.disc(28, 30 - lift, 2.4, DARK, 0.5);
-    f.dot(29, 29 - lift, BONE, 0.95);
-    f.dot(27, 31 - lift, BONE, 0.95);
+    f.disc(28, 30 - lift, 2.8, DARK, 0.5);
+    f.disc(28.4, 30 - lift, 1, DARK, 0);
+    for (let k = 0; k < 6; k++) f.dot(28 + Math.cos((k / 6) * TAU + 0.4) * 2.4, 30 - lift + Math.sin((k / 6) * TAU + 0.4) * 2.4, BONE, 0.95);
     return f.resolve();
   };
   b.add('mound', mound(0), mound(1));
   b.add('burst', rear(1, true));
   b.add('dig', rear(0.4, false));
-  b.smooth('wriggle', 2, ...cycle(4, (t) => flop(t * TAU)));
+  b.smooth('wriggle', 4, ...cycle(8, (t) => flop(t * TAU)));
   /** Left stranded too long, it wraps itself in grey silk: a lumpy cocoon that swells and splits (`i` = 0..2). */
   const cocoon = (i: number) => {
     const f = new FormCanvas(32, 40);
@@ -168,53 +186,75 @@ export function buildGrubSheet(): SheetBuilder {
 
 // ---------------------------------------------------------------- grave moth
 
-const M_WING = ramp('#262422', '#4a4640', '#8a8478', '#b2ac9e');
-const M_BODY = ramp('#2e261e', '#6a5a48', '#a89a80');
-const SPOT = ramp('#3a5010', '#a8e050');
+const M_WING = ramp('#1a1420', '#3a2e38', '#66564e', '#988468', '#ccb888', '#f0e4b8');
+const M_BODY = made('fur', '#2a1c20', '#5a4438', '#927458', '#c8a880', '#eedcb0');
+const SPOT = ramp('#2a4410', '#a8e050', '#f0ffb0');
 
 /**
- * A Grave Moth, hatched from a grub left too long on the surface. Ragged grey wings with
- * sickly green eyespots and a fat, dusty body. Frames: `fly` (a wing beat) and `dive` (wings
- * swept back). AI in game/enemies_extra.ts.
+ * A Grave Moth, hatched from a grub left too long on the surface. Ragged, banded wings with
+ * sickly green eyespots, trailing dust, and a fat furred body. Frames: `fly` (a wing beat) and
+ * `dive` (wings swept back). AI in game/enemies_extra.ts.
  */
 export function buildMothSheet(): SheetBuilder {
-  const b = new SheetBuilder(24, 20, 12, 10);
+  const b = new SheetBuilder(40, 36, 20, 18);
   /** `lift`: how far the wings are raised (-1 down .. 1 up); `swept`: folded back for a dive. */
-  const draw = (lift: number, swept = false) => {
-    const f = new FormCanvas(24, 20);
-    const cx = 12, cy = 11;
-    // the far wing, darker, behind the body
-    const tipY = cy - lift * 8, tipX = swept ? cx - 9 : cx - 2;
-    f.poly([[cx, cy - 1], [tipX - 3, tipY - 1], [tipX + 1, tipY + 2], [cx + 2, cy + 1]], M_WING, 0.3);
-    // the body: a fat dusty abdomen in stripes, a fuzzy head with red eyes and feathery antennae
+  const draw = (lift: number, t: number, swept = false) => {
+    const f = new FormCanvas(40, 36);
+    const cx = 20, cy = 18 - lift * 0.8;
+    for (const s of [-1, 1]) {
+      // the hindwing, then the big forewing over it, seen from the front and tipped by the beat
+      const wing = (deg: number, len: number, wide: number, spot: number) => {
+        const a = (deg - lift * (swept ? 0 : 30)) * DEG, c = Math.cos(a), sn = Math.sin(a), sq = 0.72 + 0.28 * Math.abs(lift);
+        const P = (u: number, v: number): V => [cx + s * (1.4 + (c * u - sn * v) * len * (swept ? 0.72 : 1)), cy + (sn * u + c * v * sq) * len];
+        const O = P(0, 0);
+        f.next();
+        // broad at the end, its edge torn into scallops, banded pale and dark
+        f.poly([O, P(0.45, -wide), P(0.98, -wide * 1.02), P(0.9, -wide * 0.45), P(1, 0), P(0.86, wide * 0.32), P(0.88, wide * 0.8), P(0.45, wide * 0.7)], M_WING, (x, y) => {
+          const d = Math.hypot(x - O[0], y - O[1]) / len;
+          return 0.3 + d * 0.42 + (Math.abs(d - 0.8) < 0.08 ? -0.34 : 0) + (s < 0 ? -0.1 : 0.04);
+        });
+        f.stroke(...O, ...P(0.94, -wide * 0.9), M_WING, s < 0 ? 0.65 : 0.9);
+        if (!spot) return;
+        const e = P(0.56, -0.1);
+        f.disc(...e, 2.1, M_WING, 0.05);
+        f.disc(...e, 1.3, SPOT, 0.5);
+        f.dot(e[0], e[1], SPOT, 0.95);
+      };
+      wing(swept ? 100 : 62, 9.5, 0.4, 0);
+      wing(swept ? 62 : 4, 15, 0.4, 1);
+    }
+    // the body: a fat banded abdomen, legs dangling, a ruff of fur, red eyes, feathered antennae
     f.next();
-    f.ball(cx - 2, cy + 1, 4.5, 2.5, M_BODY);
-    for (let k = 0; k < 3; k++) f.groove(cx - 5 + k * 2, cy - 1, cx - 5 + k * 2, cy + 3, 0.18);
+    f.limb(cx, cy + 1, cx, cy + 8, 2.7, 1.2, M_BODY);
+    for (let k = 0; k < 3; k++) f.groove(cx - 3, cy + 3 + k * 2, cx + 3, cy + 3 + k * 2, -0.3);
+    for (const s of [-1, 1]) f.stroke(cx + s * 2, cy + 2, cx + s * 3.4, cy + 6 + Math.sin(t * TAU + s), M_WING, 0.2);
     f.next();
-    f.ball(cx + 3, cy, 2.2, 2.2, M_BODY);
-    f.dot(cx + 4, cy - 1, EYE_R, 0.6);
-    f.stroke(cx + 4, cy - 2, cx + 7, cy - 5, M_WING, 0.3);
-    f.stroke(cx + 3, cy - 2, cx + 5, cy - 6, M_WING, 0.3);
-    // the near wing, ragged at the edge, with its eyespot
-    const nx = swept ? cx - 10 : cx - 4, ny = cy - lift * 9 + (lift < 0 ? 3 : 0);
+    f.ball(cx, cy, 3.4, 3, M_BODY);
     f.next();
-    f.poly([[cx + 1, cy], [nx - 4, ny - 1], [nx - 2, ny + 4], [nx + 2, ny + 5], [cx + 2, cy + 2]], M_WING, (x, y) => 0.5 + (x - nx) * 0.035 - (y - ny) * 0.03);
-    const sx = (cx + nx) / 2 - 1, sy = (cy + ny) / 2 + 1;
-    f.dot(sx, sy, SPOT, 0.9);
-    f.dot(sx + 1, sy, SPOT, 0.9);
-    f.dot(sx, sy + 1, SPOT, 0.1);
-    f.dot(nx - 3, ny + 1, M_WING, 0.1); // a tatter
-    return f.resolve();
+    f.ball(cx, cy - 2.8, 2.2, 2, M_BODY);
+    for (const s of [-1, 1]) {
+      f.stroke(cx + s * 1.8, cy - 3, cx + s * 1.8, cy - 2, EYE_R, 0.6);
+      f.stroke(cx + s, cy - 5, cx + s * 4, cy - 9, M_WING, 0.7);
+      f.dot(cx + s * 4, cy - 7, M_WING, 0.5);
+      f.dot(cx + s * 5, cy - 9, M_WING, 0.9);
+    }
+    const p = f.resolve({ contour: 0.14 });
+    for (let k = 0; k < 3; k++) {
+      const u = (t + k / 3) % 1;
+      p.set(cx - 7 + k * 7, cy + 8 + u * 8, SPOT[u < 0.5 ? 1 : 0]); // dust sifting off it
+    }
+    return p;
   };
-  b.smooth('fly', 2, ...cycle(6, (t) => draw(0.1 + 0.9 * Math.cos(t * TAU))));
-  b.add('dive', draw(0.3, true));
+  b.smooth('fly', 4, ...cycle(12, (t) => draw(0.1 + 0.9 * Math.cos(t * TAU), t)));
+  b.add('dive', draw(0.3, 0.4, true));
   return b;
 }
 
 // ---------------------------------------------------------------- gravehand
 
-const DEAD = ramp('#283626', '#586a52', '#84987a', '#a8b898', '#cadab8');
-const NAIL = ramp('#8a8260', '#d8d0a8');
+const DEAD = ramp('#1c2234', '#38484a', '#5e7458', '#90a070', '#c4cc98', '#ecf0cc');
+const WOUND = ramp('#2c0610', '#641420', '#a03028');
+const NAIL = ramp('#2c1418', '#5a3428');
 
 /** A dead hand clawing out of the ground. AI in game/enemies_extra.ts. */
 export function buildHandSheet(): SheetBuilder {
@@ -235,8 +275,16 @@ export function buildHandSheet(): SheetBuilder {
   const hand = (reach: number, curl: number, lean: number) => {
     const f = new FormCanvas(32, 40);
     const wristY = 36 - reach, palmY = wristY - 4, px = 16 + lean * (reach / 36);
-    f.limb(16, 36, px, wristY, 3, 2.6, DEAD); // the forearm, tendons standing out
-    f.groove(15, 35, px - 1, wristY + 1, -0.16);
+    f.limb(16, 36, px, wristY, 3.4, 2.4, DEAD); // the forearm, tendons standing out
+    f.groove(15, 35, px - 1, wristY + 1, -0.22);
+    f.groove(17, 35, px + 1, wristY + 1, 0.14);
+    if (reach > 12) {
+      // a wound worn through to the two bones, and a rag of sleeve
+      f.next();
+      f.ball((16 + px) / 2 + 0.6, (36 + wristY) / 2, 1.7, 2.6, WOUND);
+      f.stroke((16 + px) / 2, (36 + wristY) / 2 - 2, (16 + px) / 2, (36 + wristY) / 2 + 2, BONE, 0.9);
+      f.stroke((16 + px) / 2 + 1.6, (36 + wristY) / 2 - 1, (16 + px) / 2 + 1.6, (36 + wristY) / 2 + 1, BONE, 0.7);
+    }
     f.next();
     f.ball(px, palmY, 6, 5, DEAD);
     f.groove(px - 3, palmY + 1, px + 2, palmY - 1, -0.16); // the crease of the palm
@@ -248,8 +296,12 @@ export function buildHandSheet(): SheetBuilder {
       const bx = px + (k - 2) * 2.4, by = palmY - 3;
       const tx = bx + Math.sin(ang) * len, ty = by - Math.cos(ang) * len;
       f.next();
-      f.limb(bx, by, tx, ty, 1.2, 0.8, DEAD);
-      f.dot(tx, ty, NAIL, 0.9);
+      // three joints, bending as it curls, with knobbed knuckles and a black hooked nail
+      const mx = (bx + tx) / 2 + Math.cos(ang) * (1 + curl * 1.6) * Math.sign(k - 1.9), my = (by + ty) / 2;
+      f.limb(bx, by, mx, my, 1.3, 1, DEAD);
+      f.limb(mx, my, tx, ty, 1, 0.7, DEAD);
+      f.ball(mx, my, 1.3, 1.2, DEAD);
+      f.stroke(tx, ty, tx - Math.sign(k - 1.9) * 0.4, ty - 1.4, NAIL, 0.6);
     }
     earth(f, 36, 11);
     return f.resolve({ contour: 0.16 });
@@ -307,9 +359,9 @@ export function buildHandSheet(): SheetBuilder {
   b.add('tips', tips(0), tips(1));
   b.add('furrow', furrow(0), furrow(1));
   b.add('rumble', rumble(0), rumble(1));
-  b.smooth('fist', 2, ...cycle(4, (t) => fist(0.5 - 0.5 * Math.cos(t * TAU))));
+  b.smooth('fist', 4, ...cycle(8, (t) => fist(0.5 - 0.5 * Math.cos(t * TAU))));
   // groping for her: the fingers flex and the wrist sways
-  b.smooth('reach', 2, ...cycle(4, (t) => hand(18, 0.075 - 0.075 * Math.cos(t * TAU), 0.5 - 0.5 * Math.cos(t * TAU))));
+  b.smooth('reach', 4, ...cycle(8, (t) => hand(18, 0.075 - 0.075 * Math.cos(t * TAU), 0.5 - 0.5 * Math.cos(t * TAU))));
   b.add('grip', hand(15, 1, 0), hand(15, 1, 1.5));
   b.add('low', hand(7, 0.5, 0));
   return b;
@@ -319,9 +371,9 @@ export function buildHandSheet(): SheetBuilder {
 
 // ---------------------------------------------------------------- rustling tome
 
-const COVER = ramp('#2a0812', '#4a1020', '#7a1e34', '#b03a52', '#d8627c');
-const GILT = ramp('#6a4c14', '#a07828', '#e0b850', '#fff0a0');
-const PAGE = ramp('#8a7c58', '#c8b890', '#efe4c4', '#fffaf0');
+const COVER = ramp('#22061c', '#460e2a', '#7a1a34', '#b43444', '#e46a60');
+const GILT = ramp('#6a3c10', '#b07a24', '#f0c250', '#fff4b0');
+const PAGE = ramp('#5e4450', '#94745e', '#cca880', '#f0dcac', '#fff8e0');
 const INK = ramp('#1a1020', '#3a2a40');
 const RIBBON = ramp('#7a1420', '#d03040');
 
@@ -419,13 +471,16 @@ export function buildTomeSheet(): SheetBuilder {
     for (const dir of [-1, 1]) {
       const ex = 20 + dir * 6, ey = 14 + oy * 0.25;
       f.next();
-      f.disc(ex, ey, spewing ? 2 : 1.6, INK, 0.2);
+      f.disc(ex, ey, spewing ? 2.8 : 2.4, INK, 0.2);
+      f.dot(ex + dir * 2, ey + 2.6, INK, 0.2); // ink running from them
+      f.dot(ex + dir * 2, ey + 4, INK, 0.6);
+      f.disc(ex, ey, 1.2, EYE_Y, 0.4);
       f.dot(ex, ey, EYE_Y, spewing ? 0.95 : 0.6);
       f.stroke(ex - dir * 2.6, ey - 3.2, ex + dir * 1.6, ey - 1.6, INK, 0.2); // a scowl
     }
     return f.resolve();
   };
-  b.smooth('flap', 2, ...cycle(8, (t) => open(0.1 + 0.9 * Math.cos(t * TAU))));
+  b.smooth('flap', 3, ...cycle(12, (t) => open(0.1 + 0.9 * Math.cos(t * TAU))));
   // spitting pages: held wide and shuddering, the maw working
   b.add('spew', ...cycle(6, (t) => open(0.55 + 0.12 * Math.sin(t * TAU * 2), t)));
   return b;
@@ -433,8 +488,8 @@ export function buildTomeSheet(): SheetBuilder {
 
 // ---------------------------------------------------------------- restless chair
 
-const C_WOOD = ramp('#160a06', '#2a160c', '#5a3420', '#94603a', '#ba8858');
-const VELVET = ramp('#2a060e', '#4a0e18', '#7a1e2a', '#b0384a', '#d46070');
+const C_WOOD = ramp('#180810', '#38161a', '#6a2e24', '#a05a36', '#d09054', '#f4cc88');
+const VELVET = ramp('#26041a', '#500a24', '#8a162c', '#c4343e', '#f07458');
 const HOLE = ramp('#140a08', '#241410');
 
 /**
@@ -482,12 +537,24 @@ export function buildChairSheet(): SheetBuilder {
     f.dot(24, 21, C_WOOD, 0.85);
     f.next();
     f.poly([[8, 15], [25, 15], [26, 18], [7, 18]], VELVET, (x, y) => 0.8 - (y - 15) * 0.14 + (x - 16) * 0.008);
-    f.dot(16, 16, VELVET, 0.2);
+    f.dot(13, 16, VELVET, 0.1);
+    f.dot(19, 16, VELVET, 0.1);
+    f.stroke(8, 15, 24, 15, VELVET, 0.95);
+    for (let x = 8; x < 26; x += 2) f.dot(x, 18, GILT, x % 4 ? 0.6 : 0.9); // gilt nails along its edge
+    // scrolls carved down the back's edge, claw feet
+    for (const y of [5, 8, 11, 14]) f.dot(6, y, C_WOOD, 0.98);
+    for (const x of [8, 24]) f.dot(x + kick * 4 + 1, 31, GILT, 0.6);
+    if (eyes) {
+      // awake: a mouth has opened under the seat, full of splinters
+      f.next();
+      f.poly([[10, 19.4], [24, 19.4], [22, 23 + (eyes === 2 ? 2 : 0)], [12, 23 + (eyes === 2 ? 2 : 0)]], HOLE, 0.2);
+      for (let k = 0; k < 6; k++) f.stroke(11 + k * 2.2, 20, 11 + k * 2.2, 21 + (k % 2), C_WOOD, 0.95);
+    }
     return f.resolve();
   };
   b.add('sit', chair(0, 0));
   b.add('wake', chair(0, 1));
-  b.smooth('float', 2, ...cycle(4, (t) => chair(0.05 + 0.55 * Math.cos(t * TAU), 1)));
+  b.smooth('float', 4, ...cycle(8, (t) => chair(0.05 + 0.55 * Math.cos(t * TAU), 1)));
   b.add('charge', chair(-1, 2));
   return b;
 }
@@ -497,8 +564,8 @@ export function buildChairSheet(): SheetBuilder {
 // head-down on a silk line ('hang', 'spit') and scuttles on the floor once cut ('crawl').
 // The thread itself is the fx sheet's 'silk' frame, stretched in game (enemies_spider.ts).
 
-const S_BODY = ramp('#12101a', '#2a2430', '#4a4450', '#6e6878', '#928c9c');
-const S_LEG = ramp('#0a080e', '#1e1a24', '#3e3846', '#6a6276');
+const S_BODY = made('fur', '#0c081c', '#241a38', '#42325a', '#6a5480', '#9a82a8', '#d0b8d0');
+const S_LEG = ramp('#0a061a', '#201636', '#40305c', '#6e5688', '#a88cb4');
 const EMBER = ramp('#a02810', '#ff5030', '#ffb890');
 
 export function buildSpiderSheet(): SheetBuilder {
@@ -506,9 +573,7 @@ export function buildSpiderSheet(): SheetBuilder {
   /** The skull marking on its abdomen. */
   const skull = (f: FormCanvas, x: number, y: number, r: number) => {
     f.next();
-    f.disc(x, y, r, BONE, 0.8);
-    f.dot(x - 1, y, DARK, 0.1);
-    f.dot(x + 1, y, DARK, 0.1);
+    f.stamp(['.cdc.', 'cdddc', 'xxdxx', 'xxdxx', '.cxc.', '.dcd.'].slice(0, r > 2 ? 6 : 6), { c: [BONE, 0.6], d: [BONE, 0.9], x: [DARK, 0.1] }, x, y, 2, 2);
   };
   /** Hanging head-down: abdomen on top (where the silk attaches), legs spread to both sides. */
   const hang = (twitch: number, open: boolean) => {
@@ -522,13 +587,15 @@ export function buildSpiderSheet(): SheetBuilder {
         f.next();
         f.limb(cx + s * 2, y, kx, ky, 0.8, 0.7, S_LEG);
         f.limb(kx, ky, kx + s * 4, ky + 5, 0.7, 0.4, S_LEG);
+        f.ball(kx, ky, 1.2, 1.2, S_LEG);
+        f.dot(kx + s * 2, ky + 2.4, S_LEG, 0.95); // a pale band
+        f.dot(kx + s * 1.4, ky - 1.8, S_LEG, 0.5); // bristles
       }
     }
     // abdomen with the skull marking, then the head below it
     f.next();
     f.ball(cx, 8, 5.5, 6.5, S_BODY);
     skull(f, cx, 7, 2);
-    f.stroke(cx - 1, 9, cx + 1, 9, BONE, 0.8);
     f.next();
     f.ball(cx, 16, 3.5, 3, S_BODY);
     for (const x of [cx - 2, cx - 1, cx + 1, cx + 2]) f.dot(x, 17, EMBER, 0.6);
@@ -551,21 +618,24 @@ export function buildSpiderSheet(): SheetBuilder {
       const hipX = cx - 2 + k * 1.6, rest = [-11, -5.5, 5, 10.5][k];
       const u = ph + (k % 2 ? Math.PI : 0) + (near ? 0 : Math.PI); // alternate legs, and the far side out of step
       const fx = hipX + rest + Math.sin(u) * 2.2, fy = floor - Math.max(0, Math.cos(u)) * 2.6;
-      const kx = hipX + rest * 0.5 + Math.sin(u) * 1, ky = cy - 8.5 + Math.abs(k - 1.5) * 1.3 - Math.max(0, Math.cos(u)) * 1.2;
-      f.bias = near ? 0.2 : -0.22;
+      const kx = hipX + rest * 0.5 + Math.sin(u) * 1, ky = cy - (near ? 6.4 : 8.5) + Math.abs(k - 1.5) * 1.3 - Math.max(0, Math.cos(u)) * 1.2;
+      f.bias = near ? 0.26 : -0.2;
       f.next();
       f.limb(hipX, cy, kx, ky, 0.9, 0.8, S_LEG);
       f.limb(kx, ky, fx, fy, 0.8, 0.4, S_LEG);
-      f.ball(kx, ky, 1.1, 1.1, S_LEG); // the knuckle of the knee
+      f.ball(kx, ky, 1.2, 1.2, S_LEG); // the knuckle of the knee
+      f.dot((kx * 2 + fx) / 3, (ky * 2 + fy) / 3, S_LEG, 0.95); // a pale band
+      f.dot(kx, ky - 2, S_LEG, 0.5); // bristles
       f.bias = 0;
     };
     for (let k = 0; k < 4; k++) leg(k, false);
     // the abdomen, fat and held high behind, with the skull on it; then the head and its fangs
     f.next();
-    f.ball(cx - 7.5, cy - 2.5, 6.6, 5.4, S_BODY);
+    f.bias = -0.16;
+    f.ball(cx - 8, cy - 3, 7.2, 6, S_BODY);
+    f.bias = 0;
     f.groove(cx - 12, cy - 0.5, cx - 4, cy + 1.5, -0.16);
-    skull(f, cx - 8, cy - 3.5, 2.2);
-    f.stroke(cx - 9, cy - 1, cx - 7, cy - 1, BONE, 0.8);
+    skull(f, cx - 9, cy - 4, 2.2);
     f.next();
     f.ball(cx + 1.5, cy - 0.5, 4, 3.2, S_BODY);
     f.dot(cx + 3, cy - 2, EMBER, 0.6);
@@ -578,9 +648,9 @@ export function buildSpiderSheet(): SheetBuilder {
     return f.resolve({ contour: 0.2 });
   };
 
-  b.smooth('hang', 2, ...cycle(4, (t) => hang(0.5 - 0.5 * Math.cos(t * TAU), false)));
+  b.smooth('hang', 4, ...cycle(8, (t) => hang(0.5 - 0.5 * Math.cos(t * TAU), false)));
   b.add('spit', hang(0, true));
-  b.smooth('crawl', 2, ...cycle(8, (t) => crawl(t * TAU)));
+  b.smooth('crawl', 3, ...cycle(12, (t) => crawl(t * TAU)));
   b.add('fall', hang(2, true));
   return b;
 }

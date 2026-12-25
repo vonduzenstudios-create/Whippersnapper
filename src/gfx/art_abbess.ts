@@ -4,17 +4,21 @@
 // Puppet channels: `a` = the briar's angle, `b` = how far it is thrown out (0 coiled .. 1 straight),
 // `c` = how far her roses are open (0..1).
 import { SheetBuilder, PixelCanvas, hex } from './pixel';
-import { FormCanvas, ramp } from './form';
+import { FormCanvas, made, ramp, strand } from './form';
 import { Rig, Build, Cell, Pose, STAND, V, keyed, bake, wave, pose, bust } from './puppet';
 
-export const ABBESS_CELL: Cell = { w: 208, h: 156, ax: 92, ay: 146 };
-const BUILD: Build = { k: 1.5, torso: 12, hipR: 3.8, chestR: 4.6, neck: 2.2, headR: 3.9, arm: [9, 9, 2.3, 1.7], leg: [10, 10, 2, 1.6], foot: 3, shoulder: 1.4, hipW: 1 };
+export const ABBESS_CELL: Cell = { w: 236, h: 156, ax: 92, ay: 146 };
+const BUILD: Build = { k: 1.5, torso: 12, hipR: 3.8, chestR: 4.6, neck: 2.2, headR: 3.9, arm: [9, 9, 2.3, 1.4], leg: [10, 10, 2, 1.6], foot: 3, shoulder: 1.4, hipW: 1 };
 
-const HABIT = ramp('#04080a', '#0a1614', '#142822', '#203c32', '#305446', '#4a7460');
+const HABIT = made('cloth', '#030808', '#081614', '#102a24', '#1a4238', '#2a6050', '#4c8a70');
 const LINEN = ramp('#4a4858', '#8a8894', '#bebcc0', '#e2e0dc', '#fafaf4');
 const SKIN = ramp('#2c3430', '#566058', '#869080', '#b0b8a4', '#d4d8c4');
-const THORN = ramp('#100c06', '#2a2010', '#4a3a1c', '#6c582c', '#8e7a44');
+const THORN = made('wood', '#100c06', '#2a2010', '#4a3a1c', '#6c582c', '#8e7a44');
 const ROSE = ramp('#2c0410', '#5e0a1c', '#9a142a', '#cc3040', '#ec6c6c', '#fcb0a8');
+const LEAF = ramp('#08180c', '#16341a', '#2c5a28', '#50843a', '#86b058');
+const GOLD = made('metal', '#2e1a08', '#644014', '#a07428', '#d0a84c', '#f4e098');
+const UNDER = made('cloth', '#18040c', '#380a18', '#601426', '#8c2434', '#b84448');
+const PANEL = made('cloth', '#060a0a', '#0e1614', '#182420', '#26382e', '#3a5042');
 const DARK = ramp('#040406', '#101014');
 const RIM = hex('#c06080');
 
@@ -23,80 +27,103 @@ const BASE: Pose = pose(STAND, { an1: 70, an2: 40, af1: 100, af2: 74, a: 70, b: 
 export function abbess(P: Pose, cell: Cell = ABBESS_CELL, k = BUILD.k): { f: FormCanvas; head: V } {
   const f = new FormCanvas(cell.w, cell.h);
   const R = new Rig(f, P, { ...BUILD, k }, cell), J = R.J;
-  const rose = (p: V, size: number) => {
+  const F = (x: number, y: number) => R.face(x, y), K = (x: number, y: number) => R.body(x, y);
+  /** A rose: rings of petals, the outer ones curling open, round a dark heart. Small ones are buds. */
+  const rose = (p: V, size: number, face = -60) => {
     f.next();
-    R.ball(p, size, size, ROSE);
-    if (size > 1.4) {
-      R.groove(R.at(p, 200, size * 0.7), R.at(p, 20, size * 0.7), -0.22);
-      R.groove(R.at(p, 110, size * 0.7), R.at(p, -70, size * 0.7), -0.16);
-      R.dot(p, ROSE, 1);
+    if (size > 1.2) for (const a of [150, 30]) f.poly([p, R.at(p, face + a - 22, size * 1.3), R.at(p, face + a, size * 1.9), R.at(p, face + a + 22, size * 1.3)], LEAF, 0.5 + (a > 90 ? 0 : 0.2));
+    f.next();
+    for (let i = 0; i < 5; i++) R.ball(R.at(p, face + i * 72, size * 0.62), size * 0.62, size * 0.56, ROSE, face + i * 72);
+    f.next();
+    for (let i = 0; i < 3; i++) R.ball(R.at(p, face + 36 + i * 120, size * 0.3), size * 0.42, size * 0.36, ROSE, face + i * 120);
+    R.dot(p, ROSE, 0.05);
+    if (size * k > 2.6) {
+      R.stroke(R.at(p, face + 60, size * 0.3), R.at(p, face - 60, size * 0.3), ROSE, 0.15);
+      R.dot(R.at(p, face, size * 0.5), ROSE, 1);
     }
   };
-  const sleeve = (sh: V, el: V, hand: V, fore: number) => {
+  /** A length of briar: a woody stem with hooked thorns down both sides and a leaf or two. */
+  const briar = (pts: V[], r0: number, r1: number, leaves = 0) => {
     f.next();
-    R.limb(sh, el, 2.6, 2.8, HABIT);
-    R.limb(el, hand, 2.8, 3.8, HABIT, 0.9);
-    R.limb(hand, R.at(hand, fore + P.lean + 94, 4 + P.sway), 2.6, 1, HABIT, 0.8, () => -0.14);
+    f.tube(pts, r0 * k, r1 * k, THORN);
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const s = i % 2 ? 1 : -1, r = r0 + ((r1 - r0) * i) / pts.length, q = R.beside(pts[i], pts[i + 1], 0.5, s * r * 0.8);
+      R.stroke(q, R.beside(pts[i], pts[i + 1], 0.86, s * (r + 1.5)), THORN, 0.95);
+      R.dot(q, THORN, 0.8);
+      if (i < leaves) {
+        const a = Math.atan2(pts[i + 1][1] - pts[i][1], pts[i + 1][0] - pts[i][0]) / (Math.PI / 180) - s * 60;
+        f.poly([pts[i], R.at(pts[i], a - 26, 1.8), R.at(pts[i], a, 3.2), R.at(pts[i], a + 26, 1.8)], LEAF, 0.6);
+      }
+    }
   };
-  R.dim(-0.18, () => {
-    sleeve(J.shF, J.elF, J.handF, P.af2);
-    f.next();
-    R.limb(J.handF, R.at(J.handF, P.af2 + P.lean, 2.8), 1.2, 0.9, SKIN);
-  });
+  R.dim(-0.18, () => R.sleeve('F', HABIT, SKIN, 3.9, { trim: GOLD, dark: DARK }));
   // roots: they spread across the floor where the habit ends, and writhe with her
-  f.next();
-  for (let i = 0; i < 6; i++) {
-    const u = i / 5 - 0.5, from: V = [J.pelvis[0] + u * 9 * k, cell.ay - 5 * k];
-    const out: V = [from[0] + (u * 16 + Math.sin(P.sway * 2 + i) * 2.4) * k, cell.ay - 1];
-    R.limb(from, [(from[0] + out[0]) / 2, cell.ay - (3 + (i % 2) * 2) * k], 1.6, 1.2, THORN);
-    R.limb([(from[0] + out[0]) / 2, cell.ay - (3 + (i % 2) * 2) * k], out, 1.2, 0.4, THORN);
+  for (let i = 0; i < 8; i++) {
+    const u = i / 7 - 0.5, from: V = [J.pelvis[0] + u * 10 * k, cell.ay - 6 * k], w = Math.sin(P.sway * 2 + i * 1.7);
+    const pts: V[] = [from];
+    for (let j = 1; j <= 5; j++) pts.push([from[0] + u * (4 + j * 5) * k + w * j * 0.5 * k, Math.min(cell.ay - 1, cell.ay - (6 - j * 1.4 + Math.sin(j * 1.9 + i + w) * 1.5) * k)]);
+    briar(pts, 1.7, 0.4);
   }
-  R.robe(HABIT, 20, 7.6, 4.4, 6);
+  // the habit: leaf-green black, opening down the front on a crimson lining, thorns stitched at the hem
+  R.robe(UNDER, 20, 6, 3.6, 6, { x: 1.8 });
+  R.robe(HABIT, 20.6, 8.2, 4.2, 7, { trim: GOLD, trimAt: 0.95, lining: UNDER, x: -1, rag: 1.4 });
   R.torso(HABIT, SKIN);
+  // the scapular: a long panel front and centre, a rose window of thorns worked on it
+  const drift = P.sway * 2;
   f.next();
-  R.limb(R.body(0.8, -10), R.body(0.6 - P.sway * 1.4, 10), 2.6, 3, HABIT, 0.6, () => 0.1); // the scapular
-  R.stroke(R.body(0.8, -8), R.body(1 - P.sway * 0.5, -1), THORN, 0.7);
-  rose(R.body(1 - P.sway * 0.5, -0.4), 1 + P.c * 0.9);
-  // head: a still pale face in white linen, a black veil behind, thorns for a crown
-  f.next();
-  R.limb(R.face(-2, -3), R.face(-5.6 - P.sway * 2.6, 9), 3.6, 2.4, HABIT);
-  f.next();
-  R.ball(R.face(-0.4, 0), 4.6, 4.9, LINEN, P.lean + P.head);
-  R.limb(R.face(-1, 3.6), R.face(2, 5.4), 3, 2.6, LINEN);
-  f.next();
-  R.ball(R.face(1.4, 0.4), 3.2, 3.8, SKIN, P.lean + P.head);
-  if (P.mouth > 0.5) {
-    R.dot(R.face(2.6, -0.4), ROSE, 0.9);
-    R.dot(R.face(3.4, -0.3), ROSE, 1);
-    R.limb(R.face(2.6, 2.6), R.face(3.4, 3.2), 0.8, 0.7, DARK);
-  } else {
-    R.stroke(R.face(2, -0.2), R.face(3.8, -0.4), DARK, 0.2); // eyes closed
-    R.stroke(R.face(2.4, 2.6), R.face(3.6, 2.5), ROSE, 0.3);
+  f.cloth([[K(-0.8, -11), K(-0.6, -5), K(-0.4 - drift * 0.4, 4), K(0 - drift, 12)], [K(3.8, -11), K(4.6, -5), K(4.4 - drift * 0.4, 4), K(5 - drift, 11.4)]], PANEL, { folds: 1.4, trim: GOLD, trimAt: 0.93 });
+  for (let i = 0; i < 4; i++) {
+    const c = K(1.9 - drift * i * 0.14, -4 + i * 4);
+    R.stroke(R.at(c, 40, 1), R.at(c, 220, 1), GOLD, 0.85);
+    R.stroke(R.at(c, 130, 1), R.at(c, -50, 1), GOLD, 0.6);
   }
-  R.dot(R.face(4.4, 1), SKIN, 0.8);
+  // a cord of briar for a girdle, a rosary of hips hanging from it
+  briar([K(-4, -0.8), K(-2, -0.2), K(0.4, -1), K(2.6, -0.4), K(4.6, -1.2)], 0.75, 0.65);
+  const beads = strand(K(-2.6, -0.4), 96 + P.sway * 30, 7, 1.25 * k, 0, 8, P.sway * 0.2);
+  for (const b of beads) R.ball(b, 0.7, 0.7, ROSE);
+  // the wimple and the veil: black outside, bone-white against her face
   f.next();
-  for (let i = 0; i < 7; i++) {
-    const p = R.face(-3.6 + i * 1.3, -3.9 - Math.sin(i * 1.3) * 0.6);
-    R.stroke(p, R.at(p, -110 + i * 12, 2.4), THORN, 0.5 + (i % 2) * 0.3);
+  const veil: V[][] = [];
+  for (let i = 0; i <= 5; i++) {
+    const u = i / 5, top = F(-0.6 - u * 3.6, -4.8 + u * 2.4);
+    veil.push(strand(top, 98 + u * 26 + P.sway * 34, 6, (2.1 + u * 0.4) * k, 14, 7, P.sway * 0.2 + u * 0.2));
   }
-  R.limb(R.face(-4, -3.6), R.face(4.4, -3.4), 0.8, 0.8, THORN, 0.7);
-  // near arm: a sleeve, and out of it the briar
-  sleeve(J.shN, J.elN, J.handN, P.an2);
+  f.cloth(veil.reverse(), HABIT, { folds: 3, lining: UNDER, trim: GOLD, trimAt: 0.94 });
   f.next();
-  let p = J.handN, ang = P.a + P.lean;
-  const curl = (1 - P.b) * 52, seg = 7 + P.b * 6;
-  for (let i = 0; i < 6; i++) {
-    const q = R.at(p, ang, seg);
-    R.limb(p, q, 1.3 - i * 0.16, 1.15 - i * 0.16, THORN);
-    const t = R.at(p, ang, seg * 0.5);
-    R.stroke(t, R.at(t, ang + (i % 2 ? 80 : -80), 2), THORN, 0.8);
-    p = q;
-    ang += curl * (i % 2 ? 0.7 : 1) + P.sway * 6;
+  R.ball(F(-0.5, -0.4), 4.5, 4.7, LINEN, P.lean + P.head);
+  f.cloth([[F(-3, 1.6), K(-3.8, -11.4), K(-3, -9)], [F(-0.4, 4), K(0.4, -10.4), K(0.6, -7.6)], [F(3, 3.8), K(3.8, -10.8), K(3.6, -8.8)]], LINEN, { folds: 2 });
+  // her face: grey-green, still, beautiful; her eyes open red when she is angry
+  R.visage(SKIN, { eye: ROSE, dark: DARK, lips: ROSE, brow: THORN, nose: 0.05, gaunt: 0.5, jaw: 0.95, ear: false, shut: P.mouth <= 0.5, glow: P.mouth > 0.5 });
+  for (let i = 0; i < 3; i++) R.dot(F(1.6 + (i % 2) * 0.3, 0.9 + i * 0.8), ROSE, 0.35 - i * 0.08); // she weeps sap
+  f.next();
+  f.tube([F(2.6, -3.7), F(0, -3.8), F(-2.4, -2.6), F(-3.2, 0), F(-2.4, 2.8), F(-0.2, 4)], 0.95 * k, 0.8 * k, LINEN); // the wimple's rolled edge
+  // the crown: a double hoop of thorns, gilded, spikes standing out of it
+  for (const [y, bias] of [[-4.6, 0], [-3.6, 0.1]] as V[]) {
+    f.bias += bias;
+    f.next();
+    f.tube([F(-4.4, y + 1), F(-2, y - 0.2), F(1, y - 0.3), F(4, y + 0.7)], 0.7 * k, 0.6 * k, THORN);
+    f.bias -= bias;
   }
-  rose(p, 1.2 + P.c * 0.5);
-  // roses on her shoulders
-  rose(R.at(J.shN, -110, 2), 1.3 + P.c * 1.5);
-  rose(R.at(J.shF, -80, 2.4), 1 + P.c * 1.2);
+  for (let i = 0; i < 8; i++) {
+    const q = F(-4.2 + i * 1.2, -4.8 - Math.sin((i / 7) * 3.1) * 0.8);
+    R.limb(q, R.at(q, -128 + i * 11 + P.lean + P.head, i % 2 ? 2 : 3.6), 0.55, 0.12, i % 2 ? THORN : GOLD);
+  }
+  // near arm: a wide sleeve, and out of it the briar
+  R.sleeve('N', HABIT, SKIN, 4.2, { trim: GOLD, dark: DARK });
+  const curl = (1 - P.b) * 26, seg = 3.5 + P.b * 3, lash: V[] = [J.handN];
+  let ang = P.a + P.lean;
+  for (let i = 0; i < 12; i++) {
+    lash.push(R.at(lash[i], ang + Math.sin(i * 1.3 + P.sway) * 6 * (1 - P.b * 0.6), seg));
+    ang += curl * (i % 4 > 1 ? 0.7 : 1) + P.sway * 3;
+  }
+  briar(lash, 1.5, 0.45, 6);
+  rose(lash[12], 1.4 + P.c * 0.7, ang);
+  rose(lash[6], 0.8 + P.c * 0.5, ang + 80);
+  // roses on her shoulders and at her breast
+  briar([R.at(J.shF, -90, 1.6), R.at(J.shN, -80, 2.6), R.at(J.shN, 160, 2.6)], 0.8, 0.6);
+  rose(R.at(J.shF, -70, 2.6), 1.1 + P.c * 1, -40);
+  rose(R.at(J.shN, 170, 2.4), 1 + P.c * 0.9, 160);
+  rose(R.at(J.shN, -140, 2.2), 1.3 + P.c * 0.9);
   return { f, head: J.head };
 }
 
@@ -127,7 +154,7 @@ export function buildAbbessSheet(): SheetBuilder {
 }
 
 export function abbessPortrait(angry: boolean): PixelCanvas {
-  return bust((cell) => abbess(pose(BASE, { mouth: angry ? 1 : 0, head: angry ? -6 : 4, c: angry ? 1 : 0.5, an1: 100, an2: 100, af1: 100, af2: 100, a: 100, b: 0.1 }), cell, 3.6), RIM);
+  return bust((cell) => abbess(pose(BASE, { mouth: angry ? 1 : 0, head: angry ? -6 : 4, c: angry ? 0.4 : 0.1, an1: 100, an2: 100, af1: 100, af2: 100, a: 100, b: 0.1 }), cell, 3.6), RIM);
 }
 
 /** 48x56, centered: `heart` (2, beating), `dead`, `wall` (2, a column of briar), `curtain` (whole, burnt), `patch` (thorns on the floor). */
@@ -139,7 +166,13 @@ export function buildGlasshouseProps(): SheetBuilder {
     f.next();
     f.ball(20, 26, r * 0.72, r * 0.8, m);
     f.ball(28, 26, r * 0.72, r * 0.8, m);
-    f.limb(24, 28, 24, 36 + beat, r * 0.6, 1, m);
+    f.limb(24, 28, 24, 37 + beat, r * 0.66, 1, m);
+    f.next();
+    f.tube([[22, 19], [21, 15], [23, 12]], 2, 1.3, m); // the vessels cut short, and veins over it
+    f.tube([[27, 19], [29, 14]], 1.7, 1.2, m);
+    for (const [x0, y0, x1, y1] of [[23, 20, 20, 28], [20, 28, 23, 35], [27, 21, 29, 29], [20, 27, 15, 29]]) f.groove(x0, y0, x1, y1, dead ? -0.3 : -0.24);
+    if (!dead) f.groove(17, 22, 19, 20, 0.3);
+    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) f.stroke(24 + s * (9 + i * 2), 24 + i * 6, 24 + s * (13 + i), 22 + i * 7, THORN, 0.8); // thorns round it
     if (dead) for (const x of [19, 27]) f.groove(x, 20, x + 2, 36, -0.3);
     return f.resolve({ rim: RIM });
   };

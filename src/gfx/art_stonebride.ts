@@ -5,23 +5,24 @@
 // every animation is a pose computed from a clock. With `stone` every material is the same
 // grey rock. Everything faces right.
 import { SheetBuilder, hex } from './pixel';
-import { FormCanvas, ramp, Ramp, V } from './form';
+import { FormCanvas, made, ramp, Ramp, strand, V } from './form';
 import { hash2 } from '../core/util';
 
-export const SB_CELL = { w: 192, h: 160, ax: 96, ay: 156 };
+export const SB_CELL = { w: 200, h: 164, ax: 96, ay: 160 };
 const GY = SB_CELL.ay;
 const DEG = Math.PI / 180, TAU = Math.PI * 2;
 
-const SCALE = ramp('#06181a', '#0e3432', '#1c5a4c', '#3a8664', '#74b888', '#b8e4b0');
-const BELLY = ramp('#3a3a24', '#6e6a40', '#a8a064', '#d4cc90', '#f2ecc0');
-const SKIN = ramp('#2c3a3a', '#52686a', '#84a09a', '#b4ccc0', '#deeee0');
-const DRESS = ramp('#3a3440', '#6a6272', '#a09aa4', '#d0ccd0', '#f6f4f2');
-const VEIL = ramp('#5a5a70', '#8c8ea4', '#bcc0d0', '#e6eaf2');
-const ASP = ramp('#06140e', '#103020', '#20543a', '#3e8258', '#7ab884');
+const SCALE = made('scales', '#041416', '#0a2a2c', '#134840', '#246c54', '#4a9870', '#86c890', '#c8f0b8');
+const BELLY = ramp('#3a2c20', '#6a5434', '#a08850', '#d0ba7c', '#f0e4b4', '#fffbe0');
+const SKIN = ramp('#24303c', '#465a64', '#74908e', '#a4beb0', '#cfe2d0', '#f2fbea');
+const DRESS = made('cloth', '#2c2638', '#565066', '#8c869a', '#beb8c2', '#e6e2e2', '#ffffff');
+const VEIL = ramp('#4a4a66', '#74769a', '#a4a8c4', '#d0d4e6', '#f2f5fc');
+const ASP = made('scales', '#04120e', '#0c2a22', '#1a4c36', '#347a50', '#6cb070', '#b0e098');
 const GOLD = ramp('#4a2c08', '#96641c', '#d8a63c', '#ffe890');
+const LACE = ramp('#3a0a1c', '#7a1c34', '#b84458', '#f0909a');
 const EYE = ramp('#b07010', '#ffd030', '#fffac0');
 const MAW = ramp('#14040a', '#4a0c18', '#8a1c2a');
-const STONE = ramp('#1e2224', '#3a4042', '#5c6462', '#848c88', '#aeb6b0', '#d4dad2');
+const STONE = made('stone', '#1a1e22', '#343a3e', '#565e5e', '#7e8682', '#aab2aa', '#d8ded4');
 
 export interface Pose {
   /** How high she rears on her coils, her body's pitch, her head's tilt. */
@@ -51,6 +52,48 @@ const mixn = (a: number, b: number, t: number) => a + (b - a) * t;
 const mixv = (a: V, b: V, t: number): V => [mixn(a[0], b[0], t), mixn(a[1], b[1], t)];
 const ease = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
+/**
+ * Her face, drawn by hand, looking right and a little toward us: high cheeks, hollow eyes, red
+ * lips; and the same with the jaw unhinged, all fangs.
+ */
+const FACE = [
+  '..23333443..',
+  '.2334444443.',
+  '.23445555443',
+  '123445555544',
+  '123344555444',
+  '123kkk45kkk.',
+  '12kEeE35EeE.',
+  '123222352223',
+  '123444454443',
+  '.12344455443',
+  '.1233443324.',
+  '..123444443.',
+  '..122lLLl3..',
+  '...122ll33..',
+  '....12333...',
+  '.....1222...',
+];
+const HISS = [
+  '..23333443..',
+  '.2334444443.',
+  '.23445555443',
+  '123445555544',
+  '12kk44554kk.',
+  '1223kk45kk3.',
+  '12kEeE35EeE.',
+  '123222352223',
+  '122344454432',
+  '.1233433243.',
+  '.12lLLLLLl..',
+  '..1ltmmtml..',
+  '..1lmmmmml..',
+  '..1lmmmmml..',
+  '..12ltmtl...',
+  '...122ll2...',
+  '....1222....',
+];
+
 export function bride(P: Pose, veil: boolean, stone = false): FormCanvas {
   const f = new FormCanvas(SB_CELL.w, SB_CELL.h);
   const R = (r: Ramp) => (stone ? STONE : r);
@@ -71,10 +114,11 @@ export function bride(P: Pose, veil: boolean, stone = false): FormCanvas {
   for (let i = N - 1; i > 0; i--) {
     const a = seg(i), b = seg(i - 1), r0 = 2 + (1 - i / N) * 12, r1 = 2 + (1 - (i - 1) / N) * 12;
     f.next();
-    limb(a, b, r0, r1, SCALE, 1, () => (i % 2 ? 0.05 : -0.04));
-    // the pale belly along the underside, and a ridge of scales along the back
-    f.groove(a[0], a[1] + r0 * 0.7, b[0], b[1] + r1 * 0.7, 0.3);
-    if (i % 2 === 0) f.groove(a[0], a[1] - r0 * 0.6, a[0] + 2, a[1] - r0 * 0.1, -0.2);
+    limb(a, b, r0, r1, SCALE, 1, () => (i % 2 ? 0.03 : -0.06) - P.lash * 0.14);
+    // the pale belly along the underside, gold bands, dark saddles along the back
+    if (r0 > 4) limb([a[0], a[1] + r0 * 0.62], [b[0], b[1] + r1 * 0.62], r0 * 0.3, r1 * 0.3, BELLY, 0.7);
+    if (i % 5 === 2) f.stroke(a[0] - 1, a[1] - r0 * 0.9, a[0] + 1, a[1] + r0 * 0.5, R(GOLD), 0.62, 2);
+    else if (i % 2 === 0) f.shade([a[0], a[1] - r0 * 0.6], [a[0] + 1, a[1] - r0 * 0.2], r0 * 0.4, -0.28);
   }
   // the rattle of bone rings at the tip
   { const t = seg(N - 1), t2 = seg(N - 2); f.next(); limb(t, [t[0] * 2 - t2[0], t[1] * 2 - t2[1]], 2.6, 1, GOLD); }
@@ -84,22 +128,44 @@ export function bride(P: Pose, veil: boolean, stone = false): FormCanvas {
   const waist: V = [cx + 3 + P.lean * 0.3, GY - 56 - P.rear];
   const ln = P.lean * DEG, cl = Math.cos(ln), sl = Math.sin(ln);
   const B = (x: number, y: number): V => [waist[0] + x * cl - y * sl, waist[1] + x * sl + y * cl]; // torso space: origin at the waist
+  // the column: a slow S up from the coils, swelling to a hip just under the bodice
+  const col: V[] = Array.from({ length: 10 }, (_, k) => {
+    const u = k / 9, p = mixv(base, waist, u);
+    return [p[0] + Math.sin(u * Math.PI * 1.7 + 0.3) * 7 * (1 - u * u) + tw(u * 0.4) * u * (1 - u) * 3, p[1]];
+  });
+  const wide = (u: number) => 14 - u * 6.4 + Math.sin(u * Math.PI) * 0.6 + Math.max(0, u - 0.7) * 7;
   f.next();
-  limb(base, mixv(base, waist, 0.55), 14.5, 12, SCALE);
-  limb(mixv(base, waist, 0.55), waist, 12, 9, SCALE);
-  for (let k = 0; k < 6; k++) {
-    const p = mixv(base, waist, 0.1 + k * 0.15);
-    f.groove(p[0] + 2, p[1] - 1, p[0] + 11, p[1] + 1, 0.26); // belly plates
+  for (let k = 0; k < 9; k++) limb(col[k], col[k + 1], wide(k / 9), wide((k + 1) / 9), SCALE);
+  for (let k = 0; k < 9; k++) {
+    // belly plates down the front, each one overlapping the next, and saddles down the back
+    const p = col[k], q = col[k + 1], w0 = wide(k / 9);
+    for (const u of [0.1, 0.6]) {
+      const c = mixv(p, q, u);
+      f.next();
+      limb([c[0] + w0 * 0.28, c[1] + 0.6], [c[0] + w0 * 0.86, c[1] - 1.2], 2.3, 1.6, BELLY);
+    }
+    if (k % 2) f.shade([p[0] - w0 * 0.95, p[1]], [p[0] - w0 * 0.3, p[1] - 1], 3.6, -0.3);
   }
 
   const arm = (sh: V, a: V, dim: number) => {
     const el = at(sh, a[0], 17), hand = at(el, a[1], 16);
     f.next();
     f.bias = dim;
-    limb(sh, el, 3.6, 2.8, SKIN);
-    limb(el, hand, 2.8, 2.2, SKIN);
-    f.ball(hand[0], hand[1], 3, 3, R(SKIN));
-    for (const off of [-30, 0, 30]) { const tip = at(hand, a[1] + off, 5.5); f.stroke(hand[0], hand[1], tip[0], tip[1], R(DRESS), 0.9 + dim); }
+    limb(sh, el, 3.3, 2.3, SKIN);
+    limb(el, mixv(el, hand, 0.35), 2.3, 2.6, SKIN);
+    limb(mixv(el, hand, 0.35), hand, 2.6, 1.6, SKIN);
+    f.ball(hand[0], hand[1], 2.3, 2.3, R(SKIN));
+    // long fingers ending in red nails
+    for (const [off, l] of [[-34, 4.5], [-12, 6], [10, 6], [34, 4.5]]) {
+      const k = at(hand, a[1] + off, l), tip = at(k, a[1] + off * 0.4 + 14, 2.5);
+      f.stroke(hand[0], hand[1], k[0], k[1], R(SKIN), 0.8 + dim);
+      f.stroke(k[0], k[1], tip[0], tip[1], R(LACE), 0.6 + dim);
+    }
+    // what is left of a lace sleeve, hanging from the upper arm
+    f.next();
+    const s0 = mixv(sh, el, 0.15), s1 = mixv(sh, el, 0.75);
+    f.cloth([strand(at(s0, a[0] + 90, 3), 90, 3, 3 + tw(0.1), -10, 14, P.tail), strand(at(mixv(s0, s1, 0.5), a[0] + 90, 2), 92, 3, 5, -8, 16, P.tail + 0.1), strand(s1, 94, 3, 3.6, -6, 18, P.tail + 0.2)], R(DRESS), { folds: 2 });
+    f.next();
     // a gold bangle
     const w = mixv(el, hand, 0.7);
     f.stroke(...at(w, a[1] + 90, 3), ...at(w, a[1] - 90, 3), R(GOLD), 0.7 + dim, 2);
@@ -111,72 +177,88 @@ export function bride(P: Pose, veil: boolean, stone = false): FormCanvas {
   const hc = B(5, -44), hr = P.head * DEG + ln, ch = Math.cos(hr), sh = Math.sin(hr);
   const H = (x: number, y: number): V => [hc[0] + x * ch - y * sh, hc[1] + x * sh + y * ch];
   if (veil) {
+    // a long train of worn silk: strands pinned along the back of the circlet, stirred by the asps
     f.next();
-    const top = H(-5, -8), sway = hw(0.3) * 4;
-    f.poly([top, H(-11, 0), [waist[0] - 22 - sway, waist[1] + 4], [waist[0] - 30 - sway * 1.5, waist[1] + 34], [waist[0] - 12, waist[1] + 26], [waist[0] - 8, waist[1] - 12]], R(VEIL), (x, y) => 0.5 + (x - waist[0]) * 0.012 - (y - waist[1]) * 0.004);
-    for (let k = 0; k < 4; k++) f.groove(top[0] - 4 - k * 2, top[1] + 8, waist[0] - 14 - k * 5 - sway, waist[1] + 28, k % 2 ? 0.18 : -0.18); // folds
+    const pins: V[] = [H(-1, -8), H(-5, -6), H(-7, -2), H(-6.5, 3)];
+    f.cloth(pins.map((p, k) => strand(p, 118 - k * 7 + P.lean * 0.4, 8, 9.4 - k * 0.7, -34 + k * 6, 10, P.hair - k * 0.12)), R(VEIL), { folds: 4, trim: R(DRESS), trimAt: 0.93, phase: P.hair * 1.5 });
   } else {
-    for (let k = 0; k < 3; k++) {
-      const top = H(-6 - k, -6 + k * 2), end = at(top, 120 + k * 16 + hw(0.2 + k * 0.1) * 12, 16 + k * 6);
+    for (let k = 0; k < 4; k++) {
       f.next();
-      limb(top, end, 2.4, 0.8, VEIL, 0.6);
+      f.tube(strand(H(-5 - k * 0.7, -6 + k * 2.4), 150 - k * 8, 6, 3 + (k % 2), -40, 24, P.hair - k * 0.17), 2, 0.6, R(VEIL), 0.6);
     }
   }
 
   // ── torso: a narrow waist, a boned bridal bodice gone grey, bare shoulders
   f.next();
-  limb(B(0, 0), B(1, -14), 8.5, 9.5, DRESS);
-  { const c = B(2, -22); f.ball(c[0], c[1], 10.5, 9, R(DRESS), ln); }
-  for (let k = 0; k < 4; k++) f.groove(...B(-5 + k * 3.4, -26), ...B(-4 + k * 3, -2), k % 2 ? -0.16 : 0.12); // the boning
-  f.stroke(...B(-8, -1), ...B(9, -2), R(GOLD), 0.65, 2); // a girdle
-  for (let k = 0; k < 7; k++) { const p = B(-8 + k * 2.8, 0); const q = at(p, 92 + (k - 3) * 8 + tw(0.2) * 6, 7 + ((k * 5) % 6)); f.stroke(p[0], p[1], q[0], q[1], R(DRESS), k % 2 ? 0.5 : 0.36, 2); } // tatters over the scales
+  limb(B(0.5, 1), B(1, -10), 8, 6.4, DRESS);
+  limb(B(1, -10), B(1.5, -22), 6.4, 8.6, DRESS);
+  { const c = B(3, -22); f.ball(c[0], c[1], 8.4, 6, R(DRESS), ln - 0.1); }
+  for (const x of [-5, -1.5, 5.5]) f.groove(...B(x * 1.2, -26), ...B(x, -10), -0.12), f.groove(...B(x, -10), ...B(x * 1.2, 0), -0.12); // the boning
+  for (let k = 0; k < 6; k++) f.dot(...B(3.2, -20 + k * 3.4), R(LACE), 0.7), f.dot(...B(1.4 + (k % 2) * 3.4, -18.4 + k * 3.4), R(LACE), 0.4); // red lacing down the front
+  f.stroke(...B(-6.5, -26.5), ...B(10, -26), R(DRESS), 0.98); // a frill along the top
+  for (let k = 0; k < 6; k++) f.dot(...B(-6 + k * 3.2, -27.4), R(DRESS), 0.86);
+  // the wedding skirt: rags of it hung from a gold girdle, split in front, trailing behind
   f.next();
-  { const c = B(2, -30); f.ball(c[0], c[1], 9.5, 5, R(SKIN), ln); } // shoulders
-  limb(B(3, -32), B(4.5, -38), 3, 2.6, SKIN); // neck
-  f.groove(...B(-3, -29), ...B(7, -30), 0.14); // collarbones
-  f.dot(...B(4, -27), R(GOLD), 0.9); // a pendant
+  f.cloth([-7.5, -5, -2.5, 0].map((x, k) => strand(B(x, 0), 112 - k * 7, 6, 7.4 - k * 1.1, 10, 12, P.tail - k * 0.1)), R(DRESS), { folds: 3, trim: R(VEIL), trimAt: 0.88, phase: P.tail });
+  f.next();
+  f.cloth([4, 6.5, 8.5].map((x, k) => strand(B(x, 0), 86 - k * 5, 5, 3.4 + k * 0.9, 14, 12, P.tail + 0.2 - k * 0.1)), R(DRESS), { folds: 2, trim: R(VEIL), trimAt: 0.86 });
+  f.next();
+  limb(B(-6.4, 0), B(8, -0.6), 1.5, 1.5, GOLD);
+  f.dot(...B(3.4, -0.4), R(LACE), 0.9);
+  f.next();
+  limb(B(-5, -30), B(7.5, -30.4), 3.4, 3, SKIN); // shoulders
+  { const c = B(2.6, -28.4); f.ball(c[0], c[1], 7, 3.4, R(SKIN), ln); }
+  limb(B(2.6, -31), B(4, -39), 2.6, 2.3, SKIN); // a long neck
+  f.groove(...B(-1, -30), ...B(2.4, -28.6), -0.14); // collarbones
+  f.groove(...B(4, -28.6), ...B(7, -30), -0.14);
+  f.stroke(...B(0.4, -33), ...B(5.6, -33.6), R(GOLD), 0.7); // a choker and its stone
+  f.dot(...B(3.6, -32), R(LACE), 0.8);
 
   // ── the asps: far ones first. Each is two bones and a wedge of a head, and sways on its own clock
   const asp = (k: number, dim: number) => {
     const root = H(-6 + k * 1.6, -6 - Math.sin((k / 6) * Math.PI) * 3);
     const out = -150 + k * 22; // where it points at rest: fanned over the back of her head
     const a0 = mixn(out + hw(k * 0.13) * 16, -30 + (k - 3) * 16 + hw(k * 0.13) * 8, P.flare);
-    const mid = at(root, a0, 9 + (k % 3) * 2), tip = at(mid, a0 + 34 * (1 - P.flare) + hw(k * 0.13 + 0.25) * 22, 9 + ((k * 2) % 3) * 2);
+    // the neck of the snake: a wave running up it, its end lifting to look ahead
+    const len = 3.6 + (k % 3) * 0.5, wig = 26 * (1 - P.flare * 0.5);
+    const pts = strand(root, a0, 6, len, (k < 4 ? 50 : 20) * (1 - P.flare), wig, P.hair - k * 0.13);
+    const n = pts.length - 1, d = Math.atan2(pts[n][1] - pts[n - 1][1], pts[n][0] - pts[n - 1][0]) * 0.5; // the head levels off toward its prey
     f.next();
     f.bias = dim;
-    limb(root, mid, 2.6, 2.1, ASP);
-    limb(mid, tip, 2.1, 1.7, ASP);
-    f.ball(tip[0], tip[1], 2.8, 2.2, R(ASP));
-    f.dot(tip[0] + 1, tip[1] - 1, R(EYE), 0.9);
+    f.tube(pts, 2.5, 1.7, R(ASP));
+    for (let j = 1; j < n; j += 2) f.groove(pts[j][0], pts[j][1] - 1.6, pts[j][0], pts[j][1] - 0.6, -0.2);
+    // a wedge of a head, a slit of an eye, and now and then the tongue
+    const hd: V = [pts[n][0] + Math.cos(d) * 1.6, pts[n][1] + Math.sin(d) * 1.6];
+    f.next();
+    f.ball(hd[0], hd[1], 3.4, 2.1, R(ASP), d);
+    f.ball(hd[0] - Math.cos(d) * 1.4, hd[1] - Math.sin(d) * 1.4, 2.2, 2.5, R(ASP), d);
+    f.dot(hd[0] + 0.6, hd[1] - 0.8, R(EYE), 0.95);
+    if (P.flare > 0.6 && !stone) {
+      f.stroke(hd[0] + 2, hd[1] + 1, hd[0] + 3.4, hd[1] + 2, LACE, 0.7); // mouths open
+      f.dot(hd[0] + 3, hd[1], R(DRESS), 0.95);
+    } else if (hw(k * 0.29) > 0.5) f.stroke(hd[0] + 3.4, hd[1] + 0.4, hd[0] + 5.6, hd[1] + 1, R(LACE), 0.7);
     f.bias = 0;
   };
   for (const k of [1, 3, 5]) asp(k, -0.18);
 
   // ── head: a narrow face, heavy lids, a circlet. The gaze fills her eyes with gold
   f.next();
-  f.ball(hc[0], hc[1], 8, 8.6, R(SKIN), hr);
-  { const c = H(3.4, 4.6 + P.mouth * 1.2); f.ball(c[0], c[1], 4.6, 3.4, R(SKIN), hr); } // jaw
-  f.dot(...H(8, 0.5), R(SKIN), 0.75); // nose
-  f.groove(...H(2, -3.4), ...H(8, -2.6), -0.26); // brow
-  if (P.eyes >= 2 && !stone) {
-    f.stroke(...H(3, -1), ...H(7.6, -0.6), EYE, 0.95, 3);
-    f.disc(...H(5.4, -0.8), 2.2, EYE, 1);
-  } else {
-    f.stroke(...H(3.4, -1), ...H(7, -0.7), R(MAW), 0.2, 1.6);
-    if (P.eyes >= 1) f.dot(...H(5.6, -0.9), R(EYE), 0.7);
-  }
-  if (P.mouth > 0.3) {
-    f.stroke(...H(4.4, 3.6), ...H(7.2, 3.6 + P.mouth * 2.4), R(MAW), 0.6, 2.4);
-    f.dot(...H(6.4, 3.2), R(DRESS), 0.95); // a fang
-    f.dot(...H(5, 3.2), R(DRESS), 0.95);
-  } else f.stroke(...H(4.8, 3.8), ...H(7.4, 3.6), R(MAW), 0.5);
-  f.stroke(...H(-3, -5.6), ...H(7, -6.2), R(GOLD), 0.75, 2); // circlet
-  f.dot(...H(6, -6.4), R(EYE), 0.95);
+  f.ball(...H(-2, -1), 6.4, 7, R(ASP), hr); // the nest the asps grow from
+  const S = R(SKIN), lid = stone ? 0.2 : 0.05;
+  const eye: [Ramp, number] = P.eyes >= 2 && !stone ? [EYE, 1] : P.eyes >= 1 ? [R(EYE), 0.6] : [S, 0.2];
+  f.stamp(P.mouth > 0.3 ? HISS : FACE, {
+    '1': [S, 0.12], '2': [S, 0.3], '3': [S, 0.5], '4': [S, 0.7], '5': [S, 0.92],
+    k: [R(MAW), lid], e: eye, E: P.eyes >= 2 && !stone ? [EYE, 1] : [R(MAW), lid], l: [R(LACE), 0.35], L: [R(LACE), 0.65],
+    m: [R(MAW), 0.3], t: [R(DRESS), 0.98],
+  }, ...H(1.6, 0.4), 6, 8, hr);
+  if (P.eyes >= 2 && !stone) f.stroke(...H(6, -1), ...H(9, -1.4), EYE, 0.8); // light spilling from them
+  f.stroke(...H(-5, -5.4), ...H(7, -6.4), R(GOLD), 0.7, 2); // circlet
+  f.stroke(...H(1, -8), ...H(1.6, -6), R(GOLD), 0.9);
+  f.stroke(...H(4.6, -8.6), ...H(4.6, -6), R(GOLD), 0.9);
+  f.dot(...H(3, -6.6), R(LACE), 0.95);
   if (veil && P.eyes < 2 && !stone) {
-    // the first half: a lace veil hangs from the circlet over her face (she lifts it to gaze)
-    f.next();
-    for (let k = 0; k < 4; k++) f.stroke(...H(1 + k * 2.6, -5.4), ...H(2.4 + k * 2.8, 9 + (k % 2) * 1.5), VEIL, 0.22 + (k % 2) * 0.1, 1);
-    f.stroke(...H(1, 9.2), ...H(10.6, 10.2), VEIL, 0.4, 1); // its hem
+    // the first half: a scrap of lace hangs from the circlet over her eyes (she lifts it to gaze)
+    for (let k = 0; k < 5; k++) for (let j = 0; j < 4; j++) if ((k + j) % 2) f.dot(...H(-1.6 + k * 2.1, -4 + j * 1.7), VEIL, 0.5 + (j === 3 ? 0.3 : 0));
   }
   for (const k of [0, 2, 4, 6]) asp(k, 0);
 
@@ -223,8 +305,22 @@ export function buildStoneBrideSheet(): SheetBuilder {
   const b = new SheetBuilder(SB_CELL.w, SB_CELL.h, SB_CELL.ax, SB_CELL.ay);
   for (const veil of [true, false])
     for (const [name, n, loop, pose] of ANIMS)
-      b.add((veil ? '' : 'torn_') + name, ...Array.from({ length: n }, (_, i) => bride(pose(loop ? i / n : i / (n - 1)), veil).resolve({ rim: RIM, contour: 0.1 })));
+      b.add((veil ? '' : 'torn_') + name, ...Array.from({ length: n }, (_, i) => bride(pose(loop ? i / n : i / (n - 1)), veil).resolve({ rim: RIM, contour: 0.14 })));
   // turned to stone by her own gaze, crumbling a little more each time
+  b.add('stone', ...[0, 1, 2].map((c) => bride({ ...STONED, cracks: c }, false, true).resolve({ contour: 0.1 })));
+  return b;
+}
+
+/**
+ * The Serpent Temple's Ysolde (game/boss_gorgon.ts): the same puppet under the names that
+ * fight uses. `whip` runs once with the tail's blow; `stone` is whole, cracked, crumbling.
+ */
+export function buildGorgonSheet(): SheetBuilder {
+  const b = new SheetBuilder(SB_CELL.w, SB_CELL.h, SB_CELL.ax, SB_CELL.ay);
+  for (const [name, from] of [['idle', 'idle'], ['charge', 'cover'], ['beam', 'gaze'], ['whip', 'lash']]) {
+    const [, n, loop, pose] = ANIMS.find((a) => a[0] === from)!;
+    b.add(name, ...Array.from({ length: n }, (_, i) => bride(pose(loop ? i / n : i / (n - 1)), true).resolve({ rim: RIM, contour: 0.14 })));
+  }
   b.add('stone', ...[0, 1, 2].map((c) => bride({ ...STONED, cracks: c }, false, true).resolve({ contour: 0.1 })));
   return b;
 }

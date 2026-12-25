@@ -1750,15 +1750,15 @@ export class Player implements Body {
     s.mesh.rotation.z = spinning && !turned ? -this.facing * this.spin * Math.PI * 2 : 0;
     switch (this.state) {
       case 'normal':
-        if (this.mount) s.setFrame(cyc(A.hang, 10));
+        if (this.mount) s.setFrame(cyc(A.hang, 40 / A.hang.length));
         else if (spinning) s.setFrame(at(A.tuck, this.spin * A.tuck.length));
-        else if (this.crouch) s.setFrame(cyc(A.crouch, 14));
+        else if (this.crouch) s.setFrame(cyc(A.crouch, 56 / A.crouch.length));
         // rising: the push-off, the climb, then easing over the top
-        else if (!this.onGround) s.setFrame(this.vy < 0 ? at(A.jump, this.vy < -3.2 ? 0 : this.vy < -1.2 ? 1 : 2) : cyc(A.fall, (8 * 2) / A.fall.length));
+        else if (!this.onGround) s.setFrame(this.vy < 0 ? at(A.jump, (1 - this.vy / JUMP_V) * A.jump.length) : cyc(A.fall, (8 * 2) / A.fall.length));
         else if (this.landT > 0) s.setFrame(at(A.land, ((5 - this.landT) * A.land.length) / 5));
         else if (this.running && !this.inWater && Math.abs(this.vx) > WALK) pick('sprint', 16, 8);
         else if (Math.abs(this.vx) > 0.1) pick('walk', this.inWater ? 7 : 11, 8);
-        else s.anim('idle', this.animT / 60, A.idle.length > 4 ? 6 : 3, true); // a long idle is two breaths and a blink
+        else s.setFrame(cyc(A.idle, 160 / A.idle.length)); // two breaths and a blink
         break;
       case 'attack':
         this.poseAttack();
@@ -1767,14 +1767,14 @@ export class Player implements Body {
         // no crouch-throw art of its own: the crouching whip's wind-up and strike read the same
         const rel = this.throwSub === 'sub_knife' ? KNIFE_RELEASE : 7;
         if (this.throwLow) s.setFrame(A[`atk_crouch_0_${this.t < rel ? 0 : 1}`][0]);
-        else s.setFrame(A.throw[this.t < rel ? 0 : 1]);
+        else s.setFrame(A.throw[this.t < rel ? Math.min(1, Math.floor((this.t * 2) / rel)) : Math.min(A.throw.length - 1, 2 + Math.floor((this.t - rel) / 3))]);
         break;
       }
       case 'dash':
-        s.setFrame(A.dash[this.t < 8 ? 0 : 1]);
+        s.setFrame(at(A.dash, (this.t * A.dash.length) / 17));
         break;
       case 'slide':
-        s.setFrame(cyc(A.slide, 4));
+        s.setFrame(cyc(A.slide, 3));
         break;
       case 'hurt':
       case 'yank':
@@ -1791,11 +1791,11 @@ export class Player implements Body {
         s.setFrame(this.t < 22 ? A.toot[0] : this.t < 60 ? A.toot[1] : A.toot[2 + (Math.floor(this.t / 8) % 2)]);
         break;
       case 'dead':
-        s.setFrame(this.onGround && this.t > 20 ? A.dead[0] : A.hurt[0]);
+        s.setFrame(this.onGround && this.t > 20 ? at(A.dead, (this.t - 20) / 5) : A.hurt[0]);
         break;
       case 'hang': {
         const sw = this.theta * this.facing;
-        s.setFrame(Math.abs(this.theta) < 0.25 ? cyc(A.hang, 10) : sw > 0 ? A.swingF[0] : A.swingB[0]);
+        s.setFrame(Math.abs(this.theta) < 0.25 ? cyc(A.hang, 40 / A.hang.length) : sw > 0 ? A.swingF[0] : A.swingB[0]);
         break;
       }
     }

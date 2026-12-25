@@ -4,20 +4,23 @@
 // half shut. Two copper electrodes stand out of its back and spit sparks.
 // Channels: `b` = the sparks' flicker (0..1), `c` = 1 while it holds a block of masonry overhead.
 import { SheetBuilder } from '../pixel';
-import { FormCanvas, ramp } from '../form';
+import { FormCanvas, made, ramp, strand } from '../form';
 import { Rig, Build, Cell, Pose, STAND, V, keyed, bake, wave, pose } from '../puppet';
 import { IRON, LEATHER, INK, RIM, rng, toward, angle } from './common';
 
 export const BRUTE_CELL: Cell = { w: 196, h: 156, ax: 90, ay: 150 };
 const BUILD: Build = { k: 2, torso: 15, hipR: 5.4, chestR: 10, neck: 1.6, headR: 3, arm: [9.4, 9, 4.2, 3.6], leg: [7.2, 7, 4, 3.2], foot: 4.6, shoulder: 2.6, hipW: 1.8 };
 
-const GREY = ramp('#141a14', '#26322a', '#3e4e40', '#5a6c58', '#7c8c74', '#a4b098');
-const PINK = ramp('#2a1416', '#583034', '#8a5a58', '#b88478', '#dcac9a', '#f4d0bc');
-const CLOTH = ramp('#0e0a08', '#201812', '#36281c', '#4e3a28', '#6a5036');
-const COPPER = ramp('#2a0e04', '#5a2a10', '#8e4a1c', '#c07a34', '#eab060');
+const GREY = made('hide', '#0c1614', '#1a2e28', '#2e4a3e', '#486a56', '#6a8c6c', '#94b088', '#c4d4a8');
+const PINK = made('hide', '#241018', '#4e2430', '#824448', '#b06c62', '#d49a84', '#f0c4a8', '#fce6cc');
+const CLOTH = made('cloth', '#0e0a08', '#201812', '#36281c', '#4e3a28', '#6a5036');
+const COPPER = made('metal', '#2a0e04', '#5a2a10', '#8e4a1c', '#c07a34', '#eab060');
 const SPARK = ramp('#2050c0', '#60a0ff', '#c0e8ff', '#ffffff');
+const MILK = ramp('#6a6458', '#b4ac98', '#e8e0c8', '#fffaf0');
+const SACKING = made('cloth', '#1c1610', '#3e3222', '#645238', '#8c7652', '#b49c74');
+const ROPE = ramp('#2e2010', '#644a24', '#9a7840', '#ccac6c');
 const EYE = ramp('#5a4a10', '#c8b030', '#fff4a0');
-const STONE = ramp('#1e1a20', '#3a3640', '#58525c', '#7a7480', '#a09aa4');
+const STONE = made('stone', '#1e1a20', '#3a3640', '#58525c', '#7a7480', '#a09aa4');
 
 const BASE: Pose = pose(STAND, { lean: 18, head: -12, an1: 18, an2: 60, af1: 60, af2: 80, ln1: 98, lf1: 80, b: 0, c: 0 });
 
@@ -34,95 +37,158 @@ function seam(R: Rig, a: V, b: V, n = 4) {
 export function brute(P: Pose, cell: Cell = BRUTE_CELL): FormCanvas {
   const f = new FormCanvas(cell.w, cell.h);
   const R = new Rig(f, P, BUILD, cell), J = R.J, k = BUILD.k;
+  const F = (x: number, y: number) => R.face(x * 1.12, y * 1.12), K = (x: number, y: number) => R.body(x, y);
+  /** A big hand: a slab of a palm, four jointed fingers half closed, a thumb. `r` is the palm's radius. */
+  const hand = (h: V, fore: number, r: number, mat: typeof GREY) => {
+    f.next();
+    R.ball(R.at(h, fore, r * 0.2), r, r * 0.86, mat, fore);
+    for (let i = 0; i < 4; i++) {
+      const a = R.at(R.at(h, fore + 90, (i - 1.5) * r * 0.46), fore, r * 0.7), m = R.at(a, fore + 6, r * 0.62), t = R.at(m, fore + 62, r * 0.5);
+      f.next();
+      R.limb(a, m, r * 0.3, r * 0.27, mat);
+      R.limb(m, t, r * 0.27, r * 0.22, mat);
+      R.dot(R.at(a, fore - 90, r * 0.12), mat, 0.95);
+      R.dot(R.at(t, fore + 62, r * 0.14), mat, 1); // a nail
+    }
+    f.next();
+    const th = R.at(h, fore - 80, r * 0.7);
+    R.limb(th, R.at(th, fore - 14, r * 0.85), r * 0.32, r * 0.22, mat);
+  };
+  const leg = (side: 'N' | 'F') => {
+    R.leg(side, CLOTH, LEATHER);
+    const [hp, kn, ft] = side === 'N' ? [J.hipN, J.kneeN, J.footN] : [J.hipF, J.kneeF, J.footF];
+    f.next();
+    const pt = R.beside(hp, kn, 0.8, -1); // a patch on the knee, whipped on with thick thread
+    R.ball(pt, 2.2, 1.9, SACKING);
+    for (let i = 0; i < 6; i++) R.stroke(R.at(pt, i * 60, 1.5), R.at(pt, i * 60, 2.6), INK, 0.5);
+    for (let i = 0; i < 4; i++) R.limb(R.beside(kn, ft, 0.42 + i * 0.13, -2.9), R.beside(kn, ft, 0.38 + i * 0.13, 3), 0.75, 0.75, SACKING); // rags bound round the shin
+    for (let i = 0; i < 3; i++) R.stroke(R.beside(kn, ft, 0.3, -2 + i * 2), R.beside(kn, ft, 0.46, -2.4 + i * 2.2), CLOTH, 0.4, 2);
+    R.ball(R.at(ft, 12, 4), 2, 1.7, IRON); // iron toecap
+  };
   // far side: the small pale human arm, the far leg
   R.dim(-0.2, () => {
-    R.leg('F', CLOTH, LEATHER);
+    leg('F');
     f.next();
-    R.limb(J.shF, J.elF, 2.6, 2.2, PINK);
-    R.limb(J.elF, J.handF, 2.2, 1.8, PINK);
-    R.ball(J.handF, 2.2, 2, PINK);
+    R.muscle(J.shF, J.elF, 2.8, 2.6, 1.9, PINK, 0.4);
+    R.muscle(J.elF, J.handF, 1.9, 2.1, 1.4, PINK, 0.35);
+    seam(R, R.beside(J.elF, J.handF, 0.7, -1.8), R.beside(J.elF, J.handF, 0.74, 1.8), 3);
+    hand(J.handF, P.af2 + P.lean, 2.1, PINK);
   });
-  // the electrodes in its back, sparking between their tips
-  f.next();
-  const e1 = R.body(-6.2, -9), e2 = R.body(-5.6, -4);
-  const t1 = toward(e1, -150 + P.lean, 7 * k), t2 = toward(e2, -165 + P.lean, 7 * k);
+  // the electrodes in its back: copper coils wound on rods, glass knobs on the ends, sparking between
+  const e1 = K(-6.2, -9.4), e2 = K(-5.6, -3.8);
+  const t1 = toward(e1, -150 + P.lean, 7.4 * k), t2 = toward(e2, -165 + P.lean, 7.4 * k);
   for (const [a, t] of [[e1, t1], [e2, t2]] as [V, V][]) {
-    R.limb(a, t, 1, 0.7, COPPER);
-    for (let i = 1; i < 4; i++) R.groove(toward(a, angle(a, t), (i * 1.6) * k), toward(a, angle(a, t), (i * 1.6 + 0.4) * k), 0.25);
-    R.ball(t, 1.2, 1.2, COPPER);
+    f.next();
+    R.limb(a, t, 0.7, 0.6, IRON);
+    R.limb(R.beside(a, t, 0.02, -1.8), R.beside(a, t, 0.02, 1.8), 1, 1, IRON); // the bolted collar
+    for (let i = 0; i < 6; i++) R.limb(R.beside(a, t, 0.22 + i * 0.11, -1), R.beside(a, t, 0.26 + i * 0.11, 1), 0.5, 0.5, COPPER);
+    f.next();
+    R.ball(t, 1.5, 1.5, SPARK, 0, 0.6);
+    R.dot(t, SPARK, 0.4 + P.b * 0.6);
   }
   if (P.b > 0.4) {
-    // a zigzag arc between the tips
-    let p = t1;
-    for (let i = 1; i <= 4; i++) {
-      const q: V = [t1[0] + ((t2[0] - t1[0]) * i) / 4 + (i % 2 ? 2.4 : -2.4) * (P.b - 0.4) * 3, t1[1] + ((t2[1] - t1[1]) * i) / 4];
-      R.stroke(p, q, SPARK, 1, 1);
-      p = q;
+    // jagged arcs between the tips, a thick one and a thin one
+    for (const [w, amp, phase] of [[2, 3.4, 0], [1, 5, 1]] as [number, number, number][]) {
+      let p = t1;
+      for (let i = 1; i <= 6; i++) {
+        const out = i === 6 ? 0 : ((i + phase) % 2 ? 1 : -1) * amp * (P.b - 0.3) * (0.7 + ((i * 7) % 3) * 0.3);
+        const q = R.beside(t1, t2, i / 6, out * 0.7);
+        R.stroke(p, q, SPARK, w > 1 ? 1 : 0.6, w);
+        p = q;
+      }
     }
+    for (const t of [t1, t2]) for (let i = 0; i < 3; i++) R.stroke(R.at(t, 140 + i * 60, 1.8), R.at(t, 150 + i * 60, 3 + P.b), SPARK, 0.7);
   }
   // the trunk: a swollen gut, a grey chest grafted onto pink, seams everywhere
   R.torso(PINK);
+  f.shade(K(-6, -10), K(-5, -2), 4 * k, -0.18);
   f.next();
-  R.ball(R.body(2.4, -8.6), 4.6, 4.2, GREY, P.lean - 10); // a grafted patch of grey hide
-  R.ball(R.body(2.6, -2.6), 6, 5.4, PINK, P.lean); // the belly
-  seam(R, R.body(-4, -5.6), R.body(6.4, -4.4), 6);
-  seam(R, R.body(2.4, -13.6), R.body(4.4, -6), 4);
-  seam(R, R.body(-1.4, -2), R.body(3.6, 3), 3);
+  R.ball(K(2.8, -2.8), 6.4 + P.breath * 0.5, 5.8, PINK, P.lean); // the belly
+  R.dot(K(6, -2), INK, 0);
+  f.shade(K(-1, 1.4), K(6, 1.8), 2 * k, -0.2);
+  f.next();
+  f.tube([K(-1.4, -13), K(3, -12), K(4.6, -8.6)], 4 * k, 4 * k, GREY); // a grafted slab of grey hide
+  R.ball(K(4, -9), 4.6, 3.4, GREY, P.lean + 18);
+  f.shade(K(1, -6), K(8, -7), 1.6 * k, -0.24);
+  seam(R, K(-4, -6), K(7.6, -5), 7);
+  seam(R, K(2, -14), K(3.6, -7), 4);
+  seam(R, K(-1.4, -3), K(4.6, 2.4), 4);
+  for (const [x, y] of [[-2, -4], [1.4, -1], [5, -3.6], [6, -10]]) R.dot(K(x, y), PINK, 0.1); // pocks
+  // staples of iron where the thread would not hold
+  for (const [x, y] of [[0, -5.8], [3.2, -5.4], [6.2, -5.2]]) R.stroke(K(x, y - 1.4), K(x, y + 1.4), IRON, 0.9, 1.6);
   // ragged breeches held up with a rope
   f.next();
-  R.ball(J.pelvis, BUILD.hipR * 0.9, BUILD.hipR * 0.7, CLOTH, P.lean);
-  R.limb(R.body(-5.4, -0.6), R.body(6, -0.8), 0.8, 0.8, LEATHER);
-  R.leg('N', CLOTH, LEATHER);
-  // tatters at the knees
-  for (const kn of [J.kneeN]) for (let i = 0; i < 3; i++) R.stroke(kn, toward(kn, 100 + i * 20, 3 * k), CLOTH, 0.3, 2);
+  R.ball(J.pelvis, BUILD.hipR * 0.95, BUILD.hipR * 0.72, CLOTH, P.lean);
+  leg('N');
+  R.robe(CLOTH, 5.4, 6.6, 5.6, 5, { rag: 2.4 });
+  f.next();
+  f.tube([K(-5.8, -0.4), K(0, 0.4), K(6.6, -0.6)], 0.85 * k, 0.85 * k, ROPE);
+  for (let i = 0; i < 8; i++) R.groove(K(-5 + i * 1.6, -1), K(-4.2 + i * 1.6, 1), -0.24);
+  f.tube(strand(K(4.6, 0), 94 + P.sway * 24, 4, 1.4 * k, 0, 10, P.sway * 0.2), 0.7 * k, 0.5 * k, ROPE);
   // bolts in the neck
   f.next();
-  for (const s of [-1, 1]) R.limb(R.body(-0.4 + s * 2.6, -BUILD.torso - 0.2), R.body(-0.4 + s * 4.4, -BUILD.torso - 1), 0.9, 0.9, IRON);
+  for (const s of [-1, 1]) {
+    R.limb(K(-0.4 + s * 2.6, -BUILD.torso - 0.2), K(-0.4 + s * 5, -BUILD.torso - 1), 0.85, 0.85, IRON);
+    R.ball(K(-0.4 + s * 5, -BUILD.torso - 1), 1.2, 1.4, IRON, P.lean);
+  }
   // the block of masonry it lifts
   if (P.c > 0.5) {
-    f.next();
     const mid: V = [(J.handN[0] + J.handF[0]) / 2, Math.min(J.handN[1], J.handF[1]) - 5 * k];
-    f.poly([[mid[0] - 8 * k, mid[1] - 5 * k], [mid[0] + 7 * k, mid[1] - 6 * k], [mid[0] + 8 * k, mid[1] + 5 * k], [mid[0] - 7 * k, mid[1] + 6 * k]], STONE, (x, y) => 0.6 - (y - mid[1]) * 0.03 + (x - mid[0]) * 0.008);
-    R.groove([mid[0] - 7 * k, mid[1]], [mid[0] + 7 * k, mid[1] - 1 * k], -0.3);
-    R.groove([mid[0], mid[1] - 5 * k], [mid[0] + 0.6 * k, mid[1]], -0.3);
+    f.plate([[mid[0] - 8 * k, mid[1] - 5 * k], [mid[0] - 1 * k, mid[1] - 6.4 * k], [mid[0] + 7 * k, mid[1] - 6 * k], [mid[0] + 8.4 * k, mid[1] + 1 * k], [mid[0] + 7.4 * k, mid[1] + 5 * k], [mid[0] - 7 * k, mid[1] + 6 * k], [mid[0] - 8.6 * k, mid[1] + 1 * k]], STONE, 0.9);
+    R.stroke([mid[0] - 8 * k, mid[1]], [mid[0] + 8 * k, mid[1] - 1 * k], STONE, 0.05, 1.6);
+    for (const [x, d] of [[-3, -5], [3, -5.4], [0, 1], [5, 0.6]]) R.stroke([mid[0] + x * k, mid[1] + d * k], [mid[0] + (x + 0.4) * k, mid[1] + (d + 4) * k], STONE, 0.05, 1.4);
+    for (let i = 0; i < 6; i++) R.dot([mid[0] + (-6 + i * 2.4) * k, mid[1] + (((i * 5) % 7) - 3) * k], STONE, i % 2 ? 0.95 : 0.1);
   }
-  // the great grey arm
+  // the great grey arm: hung with muscle, veined, an iron cuff bolted round it
+  f.shade(J.shN, J.elN, 7 * k, -0.22);
+  f.shade(J.elN, J.handN, 6 * k, -0.22);
   f.next();
-  R.limb(J.shN, J.elN, 4.6, 4, GREY);
-  R.limb(J.elN, J.handN, 4, 3.6, GREY);
-  R.ball(J.handN, 4.2, 3.8, GREY);
-  for (let i = 0; i < 4; i++) R.groove(R.at(J.handN, P.an2 + P.lean - 50 + i * 30, 1.8), R.at(J.handN, P.an2 + P.lean - 50 + i * 30, 4), -0.25); // knuckles
-  seam(R, R.at(J.shN, P.an1 + P.lean, 2), R.at(J.shN, P.an1 + P.lean + 20, 6), 3);
-  R.limb(R.at(J.elN, P.an2 + P.lean, 1), R.at(J.elN, P.an2 + P.lean, 3), 4.2, 4.2, IRON); // an iron cuff
+  R.muscle(J.shN, J.elN, 4.6, 4.9, 3.5, GREY, 0.42, -0.4);
+  R.muscle(J.elN, J.handN, 3.6, 4.6, 3, GREY, 0.36, 0.3);
+  f.shade(R.beside(J.shN, J.elN, 0.2, 1.2), R.beside(J.shN, J.elN, 0.9, 2), 0.9 * k, -0.24);
+  f.shade(R.beside(J.elN, J.handN, 0.05, -1), R.beside(J.elN, J.handN, 0.4, 0.8), 0.8 * k, -0.2);
+  for (const [t, s] of [[0.3, -1.6], [0.52, -0.4]] as V[]) R.groove(R.beside(J.elN, J.handN, t, s), R.beside(J.elN, J.handN, t + 0.26, s + 1), 0.2); // veins
+  hand(J.handN, P.an2 + P.lean, 3.9, GREY);
   f.next();
-  R.ball(J.shN, 4.4, 3.8, GREY, P.lean);
-  seam(R, R.at(J.shN, 200 + P.lean, 4.6), R.at(J.shN, -20 + P.lean, 4.6), 5);
+  R.limb(R.beside(J.elN, J.handN, 0.62, -3), R.beside(J.elN, J.handN, 0.62, 3), 1.7, 1.7, IRON);
+  for (const s of [-2.4, 0, 2.4]) R.dot(R.beside(J.elN, J.handN, 0.62, s), IRON, 1);
+  seam(R, R.beside(J.shN, J.elN, 0.7, -3.8), R.beside(J.shN, J.elN, 0.78, 3.8), 5);
+  f.next();
+  R.ball(J.shN, 4.8, 4.2, GREY, P.lean);
+  f.shade(R.at(J.shN, 130 + P.lean, 3.6), R.at(J.shN, 50 + P.lean, 3.8), 1.2 * k, -0.18);
+  seam(R, R.at(J.shN, 200 + P.lean, 4.8), R.at(J.shN, -20 + P.lean, 4.8), 6);
   const rnd = rng(5);
-  for (let i = 0; i < 3; i++) R.dot(R.at(J.shN, rnd() * 360, rnd() * 3), INK, 0); // pores, scars
-  // the head last: sunk low between the shoulders, but thrust forward of them
-  {
+  for (let i = 0; i < 5; i++) R.dot(R.at(J.shN, rnd() * 360, rnd() * 3.4), GREY, 0.1);
+  // the head last: sunk low between the shoulders, thrust forward of them so the face is never hidden
+  J.head = R.at(J.head, P.lean + P.head - 10, 3.8);
   f.next();
-  // thrust well forward of the near shoulder, so the face is never hidden behind it
-  J.head = R.at(J.head, P.lean + P.head - 10, 3.6);
-  R.limb(R.face(-2.6, 1), R.face(-0.6, 3.4), 2.2, 2, PINK); // the thick neck under it
-  R.ball(J.head, 3.6, 3.4, PINK, P.lean + P.head);
-  // a square, underslung jaw
-  R.limb(R.face(-0.6, 2.2), R.face(3.4, 2.4 + P.mouth * 0.8), 2, 1.7, PINK, 0.8);
-  R.groove(R.face(0, 3.6), R.face(3.6, 3.8 + P.mouth * 0.8), -0.25);
-  R.limb(R.face(-3.4, -2.6), R.face(2.8, -3.4), 1.6, 1.4, IRON); // the skull plate
-  for (const x of [-2.4, 0, 2]) R.dot(R.face(x, -3.2), IRON, 0.95);
-  seam(R, R.face(-2.6, -1.4), R.face(-0.4, 2.4), 3);
-  // one huge eye, a little one
-  R.ball(R.face(1.8, -0.6), 1.4, 1.3, ramp('#e8e0c8', '#fffaf0'), 0, 0.5);
-  R.limb(R.face(0, -1.9), R.face(3.8, -1.6), 0.9, 0.8, PINK, 0.7); // a flat heavy brow over it
-  R.groove(R.face(0.2, -1.2), R.face(3.8, -1), -0.3);
-  R.dot(R.face(2.2, -0.6), EYE, 0.6);
-  R.dot(R.face(2.3, -0.6), INK, 0);
-  R.dot(R.face(3.1, -0.4), INK, 0);
-  // the mouth sewn half shut
-  R.groove(R.face(1.2, 1.8), R.face(3.2, 1.6 + P.mouth), -0.35);
-  for (let i = 0; i < 3; i++) R.f.stroke(...R.face(1.4 + i * 0.6, 1.2), ...R.face(1.4 + i * 0.6, 2.4), INK, 0, 1);
-  }
+  R.limb(F(-2.8, 1), F(-0.6, 3), 2.2, 2, PINK); // the thick neck under it
+  R.ball(F(-0.2, -0.3), 3.8, 3.6, PINK, P.lean + P.head);
+  f.tube([F(-1, 2), F(1.6, 3 + P.mouth * 0.7), F(3.6, 2.4 + P.mouth * 0.9)], 1.9 * k, 1.6 * k, PINK); // a square, underslung jaw
+  R.groove(F(0, 3.9), F(3.6, 3.7 + P.mouth * 0.8), -0.25);
+  R.ball(F(3.9, 0.6), 0.8, 0.7, PINK); // a broken nose
+  R.dot(F(3.9, 1.1), INK, 0);
+  R.ball(F(-2, 0.6), 0.8, 1.1, PINK, P.lean + P.head);
+  // the skull plate, riveted on; a few hanks of black hair round its edge
+  f.next();
+  for (let i = 0; i < 5; i++) f.tube(strand(F(-3.6 + i * 0.3, -1.8 + i * 0.2), 120 + i * 6 + P.sway * 26, 3, 1.2 * k, 8, 8, i * 0.2), 0.7 * k, 0.25 * k, INK);
+  f.plate([F(-3.6, -1.6), F(-3, -3.8), F(-0.4, -4.4), F(2.4, -3.9), F(3.4, -2.2), F(0, -1.9)], IRON, 1.1);
+  for (const [x, y] of [[-2.8, -2.4], [-0.4, -2.7], [2.4, -2.8]]) R.dot(F(x, y), IRON, 1);
+  seam(R, F(-2.6, -1), F(-0.6, 2.6), 3);
+  // one huge milky eye, a little one, a flat heavy brow
+  f.next();
+  R.ball(F(1.5, -0.5), 1.5, 1.4, MILK, 0, 0.5);
+  f.disc(...F(1.9, -0.4), 0.7 * k, EYE, 0.4);
+  R.dot(F(2, -0.4), INK, 0);
+  R.stroke(F(0, -1.4), F(2.8, -1.3), INK, 0.4);
+  R.dot(F(3.5, -0.3), EYE, 0.8);
+  R.dot(F(3.8, -0.3), INK, 0);
+  R.limb(F(-0.2, -1.8), F(4, -1.5), 0.7, 0.6, PINK, 0.7);
+  // the mouth sewn half shut, pulling at its stitches when it roars
+  const gap = Math.max(0, P.mouth);
+  f.poly([F(1, 1.7), F(4, 1.6), F(3.8, 2.2 + gap), F(1.2, 2.3 + gap)], INK, 0);
+  if (gap > 0.4) for (const x of [1.6, 3]) R.stroke(F(x, 2.2 + gap * 0.7), F(x, 1.8 + gap * 0.6), MILK, 0.9);
+  for (let i = 0; i < 4; i++) f.stroke(...F(1.3 + i * 0.75, 1.2), ...F(1.4 + i * 0.75, 2.8 + gap), INK, 0.6, 1);
   return f;
 }
 
