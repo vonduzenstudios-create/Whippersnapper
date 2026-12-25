@@ -15,7 +15,7 @@ import { buildGorgonSheet } from './gfx/art_stonebride';
 import { buildYetiSheet } from './gfx/art_rimehide';
 import { buildColossusSheet } from './gfx/art_colossus';
 import { buildArchivistSheet, buildFigureSheet } from './gfx/art_archivist';
-import { buildPropSheet, buildTallPropSheet } from './gfx/art_bosses2';
+import { buildPropSheet, buildTallPropSheet } from './gfx/art_props';
 
 interface Option { name: string; note: string; sheet: SheetBuilder; anim: string }
 

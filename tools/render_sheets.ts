@@ -11,7 +11,7 @@ import * as folk from '../src/gfx/art_folk';
 import * as beasts from '../src/gfx/art_beasts';
 import * as beasts2 from '../src/gfx/art_beasts2';
 import * as depths from '../src/gfx/art_depths';
-import * as bosses2 from '../src/gfx/art_bosses2';
+import * as props from '../src/gfx/art_props';
 import * as archivist from '../src/gfx/art_archivist';
 import * as colossus from '../src/gfx/art_colossus';
 import * as items from '../src/gfx/art_items';
@@ -28,7 +28,7 @@ import { TRIAL_ART } from '../src/gfx/art_trials';
 
 const from = (o: Record<string, any>, key: string) => Object.fromEntries(Object.entries(o).map(([id, a]) => [id, a[key]]));
 const MODULES: Record<string, Record<string, any>> = {
-  art_hunter: hunter, art_folk: folk, art_beasts: beasts, art_beasts2: beasts2, art_depths: depths, art_bosses2: bosses2, art_colossus: colossus, art_archivist: archivist,
+  art_hunter: hunter, art_folk: folk, art_beasts: beasts, art_beasts2: beasts2, art_depths: depths, art_props: props, art_colossus: colossus, art_archivist: archivist,
   art_items: items, art_portraits: portraits, art_wyrm: wyrm, art_hound: hound, art_bellmother: bellmother, art_rimehide: rimehide,
   art_ironknight: ironknight, art_stonebride: stonebride, art_lockwyrm: lockwyrm,
   mini: from(MINI_ART, 'sheet'), trial: from(TRIAL_ART, 'sheet'),

@@ -15,7 +15,7 @@ import { buildGorgonSheet } from '../gfx/art_stonebride';
 import { buildYetiSheet } from '../gfx/art_rimehide';
 import { buildColossusSheet } from '../gfx/art_colossus';
 import { buildArchivistSheet, buildFigureSheet } from '../gfx/art_archivist';
-import { buildPropSheet, buildTallPropSheet } from '../gfx/art_bosses2';
+import { buildPropSheet, buildTallPropSheet } from '../gfx/art_props';
 import { buildItemSheet, buildCandleSheet, buildFxSheet, buildFireSheet, buildRelicFxSheet, buildRingSheet } from '../gfx/art_items';
 import { paintTiles } from '../gfx/tiles';
 import { buildBackdrop, buildWaterFront, Backdrop, WaterFront } from '../gfx/backdrops';
