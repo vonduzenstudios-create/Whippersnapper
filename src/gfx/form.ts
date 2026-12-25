@@ -353,6 +353,21 @@ export class FormCanvas {
 }
 
 /**
+ * A loose end hanging in the air: points from `p`, setting off along screen angle `deg` (90 =
+ * down) and bending by `bend` degrees over its length, with a wave of `amp` degrees running
+ * down it. `phase` goes round once a loop, so a cycle of frames closes on itself.
+ */
+export function strand(p: V, deg: number, n: number, len: number, bend = 0, amp = 0, phase = 0): V[] {
+  const out: V[] = [[p[0], p[1]]];
+  for (let i = 0; i < n; i++) {
+    const a = ((deg + (bend * i) / n + Math.sin(phase * Math.PI * 2 - i * 0.9) * amp * ((i + 1) / n)) * Math.PI) / 180;
+    const q = out[i];
+    out.push([q[0] + Math.cos(a) * len, q[1] + Math.sin(a) * len]);
+  }
+  return out;
+}
+
+/**
  * Drawing tools for one piece of a puppet: the piece is described in its own space (x toward
  * its nose, y toward its belly, in units of `k` pixels) and turned by `a` radians onto the
  * canvas at (cx, cy). With `mirror`, a piece heading left is flipped top to bottom, so what
