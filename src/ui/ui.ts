@@ -4,6 +4,8 @@ import { drawText, drawBigText, textWidth } from '../gfx/font';
 import { VW, VH, SCREEN_COLS, SCREEN_ROWS } from '../config';
 import { ITEMS, ENEMY, PICKUP_NAMES, dropChance, DIFFICULTIES, SHOP, xpForLevel } from '../game/data';
 import { BOSSES } from '../game/bosses';
+import { portraitImage, wantPortraits } from '../gfx/portrait_bank';
+import { HERO_FEET } from '../gfx/art_chars';
 import { drawHud, HUD_STYLES, HudStyle, loadHudStyle, saveHudStyle } from './hud';
 import { Hunter } from '../game/stats';
 import { REBINDABLE, keyLabel, PAD_NAMES, Action, ACTION_LABEL } from '../core/input';
@@ -93,6 +95,7 @@ export class UI {
     const g = this.g;
     g.setWorld('ash'); // the title shows the original game's drawbridge
     g.state = 'title';
+    wantPortraits(['vesna_smile', 'anzel_neutral', 'anzel_smile', 'vesna_neutral', 'vesna_smile_blink', 'anzel_smile_blink']); // for the character select
     g.hunter = new Hunter();
     g.zone = '';
     g.cutscene = null;
@@ -874,13 +877,23 @@ export class UI {
         c.strokeStyle = GOLD;
         c.strokeRect(cx - 62.5, top + 2.5, 125, 147);
       }
-      // the chosen twin walks in place, the other stands idle and dimmed.
-      // Drawn at 3x from the 40x40 round the figure.
+      // each twin's portrait (the chosen one smiles), over a dark red glow, with the sprite
+      // you will actually play walking in front of it
+      const glow = c.createRadialGradient(cx, top + 62, 8, cx, top + 62, 66);
+      glow.addColorStop(0, i ? 'rgba(60,100,180,0.5)' : 'rgba(180,40,60,0.5)');
+      glow.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = glow;
+      c.globalAlpha = sel ? 1 : 0.4;
+      c.fillRect(cx - 60, top + 5, 120, 112);
+      c.globalAlpha = 1;
+      this.portrait(`${id}_${sel ? 'smile' : 'neutral'}`, cx - 54, top + 21, { lit: sel });
+      c.fillStyle = sel ? GOLD : '#6a4a2a';
+      c.fillRect(cx - 60, top + 117, 120, 1);
       const s = this.g.heroSheets[id];
       const a = sel ? s.anims.walk : s.anims.idle;
       const f = a[Math.floor(this.t / (sel ? 3.6 : 8)) % a.length];
-      c.globalAlpha = sel ? 1 : 0.45;
-      c.drawImage(s.tex.image as HTMLCanvasElement, (f % s.cols) * s.cw + s.ax - 23, Math.floor(f / s.cols) * s.ch + s.ay - 21, 40, 40, cx - 60, top + 4, 120, 120);
+      c.globalAlpha = sel ? 1 : 0.6;
+      c.drawImage(s.tex.image as HTMLCanvasElement, (f % s.cols) * s.cw, Math.floor(f / s.cols) * s.ch, s.cw, s.ch, cx + 44 - s.ax, top + 117 - HERO_FEET, s.cw, s.ch);
       c.globalAlpha = 1;
       drawText(c, `${hero(id).name} ${hero(id).surname}`, cx, top + 126, sel ? GOLD : DIM, '#000', 'center');
       const sub = this.g.world === 'abbey' ? hero(id).title : `ILSABET'S ${hero(id).child}`;
@@ -1025,24 +1038,33 @@ export class UI {
     return lines;
   }
 
-  /** A dialogue portrait, mirrored to face left when `flip`, darkened when someone else is speaking. */
-  portrait(who: Line['who'], face: Face, x: number, y: number, flip: boolean, lit: boolean) {
-    const g = this.g, c = this.ctx, sh = g.sheets.portraits;
-    const key = who === 'hero' ? g.hunter.hero : who === 'mirror' ? `mirror_${g.hunter.hero}` : who;
-    const idx = sh.anims[`${key}_${face}`]?.[0] ?? sh.anims[`${key}_neutral`]?.[0];
-    if (idx === undefined) return;
-    const img = sh.tex.image as HTMLCanvasElement;
+  /**
+   * A dialogue portrait (96x96, see gfx/portrait_bank.ts), mirrored to face left when `flip`,
+   * darkened when someone else is speaking. It blinks now and then, and `talking` moves its
+   * mouth. False if it is still being painted.
+   */
+  portrait(key: string, x: number, y: number, o: { flip?: boolean; lit?: boolean; talking?: boolean; crop?: number } = {}): boolean {
+    const c = this.ctx, clock = this.g.frame + key.length * 37;
+    const wink = clock % 210 < 7 ? '_blink' : o.talking && clock % 12 < 6 ? '_talk' : '';
+    const img = (wink && portraitImage(key + wink)) || portraitImage(key);
+    if (!img) return false;
+    const h = o.crop ?? img.height;
     c.save();
-    if (!lit) c.filter = 'brightness(45%)';
-    c.translate(Math.round(x) + (flip ? sh.cw : 0), Math.round(y));
-    if (flip) c.scale(-1, 1);
-    c.drawImage(img, (idx % sh.cols) * sh.cw, Math.floor(idx / sh.cols) * sh.ch, sh.cw, sh.ch, 0, 0, sh.cw, sh.ch);
+    if (o.lit === false) c.filter = 'brightness(45%)';
+    c.translate(Math.round(x) + (o.flip ? img.width : 0), Math.round(y));
+    if (o.flip) c.scale(-1, 1);
+    c.drawImage(img, 0, 0, img.width, h, 0, 0, img.width, h);
     c.restore();
+    return true;
   }
 
+  /** How far each side's portrait has risen into place, 0..1, in the conversation it belongs to. */
+  private faceUp = [0, 0];
+  private lastTalk: unknown = null;
   drawTalk() {
     const g = this.g, c = this.ctx, T = g.talkState;
     if (!T) return;
+    if (T !== this.lastTalk) (this.lastTalk = T), (this.faceUp = [0, 0]);
     const line = T.lines[T.i], B = TALK_BOX;
     // who stands where: the hero on the left, whoever she is talking to on the right. Each
     // shows the face of their latest line so far (or of their first, before they've spoken).
@@ -1055,13 +1077,16 @@ export class UI {
       const l = faceOf(left);
       if (!l) continue;
       const lit = l === line;
-      this.portrait(l.who, l.face || 'neutral', left ? B.x + 6 : B.x + B.w - 70, B.y - 58 - (lit ? 2 : 0), !left, lit);
+      // (they rise into place from behind the box as they arrive)
+      const talking = lit && T.shown < g.text(line.text).length, side = left ? 0 : 1;
+      const up = this.faceUp[side], y = B.y - 93 - (lit ? 2 : 0) + Math.round((1 - up) ** 2 * 26);
+      if (this.portrait(g.faceKey(l.who, l.face || 'neutral'), left ? B.x - 1 : B.x + B.w - 95, y, { flip: !left, lit, talking })) this.faceUp[side] = Math.min(1, up + 0.12);
     }
     this.panel(B.x, B.y, B.w, B.h, 0.94);
     // the speaker's name plate, on their side of the box
     const left = SPEAKERS[line.who].side === 'left';
     const name = g.text(SPEAKERS[line.who].name), nw = textWidth(name) + 12;
-    const nx = left ? B.x + 76 : B.x + B.w - 76 - nw;
+    const nx = left ? B.x + 98 : B.x + B.w - 98 - nw;
     const ny = B.y - 9; // on the box's edge next to the portraits
     this.panel(nx, ny, nw, 13, 1);
     drawText(c, name, nx + 6, ny + 3, GOLD);
@@ -1124,8 +1149,8 @@ export class UI {
     const x = 84, y = 14, w = VW - 96, hgt = VH - 28;
     c.fillStyle = 'rgba(0,0,0,0.55)';
     c.fillRect(0, 0, VW, VH);
-    this.portrait('pell', this.shopFace, 12, 40, false, true);
-    drawText(c, 'PELL', 44, 108, GOLD, '#000', 'center');
+    this.portrait(`pell_${this.shopFace}`, -6, 36);
+    drawText(c, 'PELL', 42, 136, GOLD, '#000', 'center');
     this.panel(x, y, w, hgt);
     drawText(c, "PELL'S STALL", x + 10, y + 10, GOLD);
     this.coin(x + w - 50, y + 13);
@@ -1241,9 +1266,13 @@ export class UI {
     // left: the hero, idling, with the switch button under her
     const lx = x + 8, lw = 92;
     this.card(lx, y + 8, lw, 90);
-    const s = g.sheets.hero, a = s.anims.idle;
-    const f = a[Math.floor(this.t / 8) % a.length];
-    c.drawImage(s.tex.image as HTMLCanvasElement, (f % s.cols) * s.cw + s.ax - 23, Math.floor(f / s.cols) * s.ch + s.ay - 21, 40, 40, lx + 6, y + 13, 80, 80);
+    c.save();
+    c.beginPath();
+    c.rect(lx + 1, y + 9, lw - 2, 88);
+    c.clip();
+    const low = h.hp / h.maxHp < 0.25; // hurt, it shows
+    this.portrait(`${h.hero}_${low ? 'sad' : 'neutral'}`, lx - 3, y + 9, { crop: 88 });
+    c.restore();
     drawText(c, g.text('{NAME} {SURNAME}'), lx + lw / 2, y + 103, GOLD, '#000', 'center');
     drawText(c, g.text('{TITLE}'), lx + lw / 2, y + 113, DIM, '#000', 'center');
     const sel = this.focus === 'panel';

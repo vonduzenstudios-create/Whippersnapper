@@ -6,7 +6,7 @@ import { moveBody } from '../world/room';
 import { ITEMS, ENEMY, dropChance } from './data';
 import { TILE } from '../config';
 import { overlap, rand } from '../core/util';
-import { HINTS, LORE, RELIC_TEXT } from './story';
+import { HINTS, LORE, RELIC_TEXT, SCENES } from './story';
 
 // ---------------------------------------------------------------- candle
 export class Candle extends Ent {
@@ -879,6 +879,7 @@ export class Merchant extends Ent {
     this.hw = 8;
     this.hh = 16;
     this.y = bottom - 20;
+    g.wantFaces([{ who: 'pell', face: 'smile', text: '' }, ...SCENES.pell_meet]);
     this.sprite = new Sprite(g.sheets.pell, g.view.sprites, 9);
   }
   update(g: Game) {

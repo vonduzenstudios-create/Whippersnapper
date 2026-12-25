@@ -402,11 +402,11 @@ export function bake(b: SheetBuilder, name: string, n: number, fn: (t: number) =
   return b.add(name, ...frames);
 }
 
-/** A 64x64 dialogue portrait: the figure drawn large (in a 280px scratch cell), cut out round its head. */
+/** A 96x96 dialogue portrait: the figure drawn large (in a 280px scratch cell), cut out round its head. */
 export function bust(render: (cell: Cell) => { f: FormCanvas; head: V }, rim?: RGBA, dy = 2): PixelCanvas {
   const { f, head } = render({ w: 280, h: 280, ax: 130, ay: 270 });
-  const big = f.resolve({ rim }), out = new PixelCanvas(64, 64);
-  const x0 = Math.round(head[0]) - 30, y0 = Math.round(head[1]) - 30 + dy;
-  for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) out.set(x, y, big.get(x0 + x, y0 + y));
+  const big = f.resolve({ rim }), out = new PixelCanvas(96, 96);
+  const x0 = Math.round(head[0]) - 48, y0 = Math.round(head[1]) - 40 + dy;
+  for (let y = 0; y < 96; y++) for (let x = 0; x < 96; x++) out.set(x, y, big.get(x0 + x, y0 + y));
   return out;
 }
