@@ -1,4 +1,4 @@
-// The kit the Drowned Abbey (NEW GAME +) is built with.
+// The kit the Drowned Abbey (NEW GAME +) and the rebuilt Vael Keep (world/vael/) are built with.
 //
 // The abbey is big (120 rooms), so instead of cutting every doorway by hand, a room is
 // declared as a rectangle on the map grid, and the doorways come from a list of links
@@ -63,10 +63,13 @@ export class Kit extends RB {
   /** The floor's top row (the standing row of the bottom cell). */
   F: number;
   gateFlag = '';
+  /** The standing row auto()'s climbs start from (default: the floor). A room with a slab across it sets this. */
+  from: number;
   constructor(public spec: Spec) {
     super(spec.at[2], spec.at[3]);
     this.shell(!spec.open);
     this.F = this.H - 2;
+    this.from = this.F;
   }
   get id() {
     return this.spec.id;
@@ -85,6 +88,15 @@ export class Kit extends RB {
   /** First column of a hole in cell column `cell`. */
   holeX(cell: number) {
     return cell * SC + 10;
+  }
+  /** An open-topped room gets a ceiling where another room sits right on top of it. */
+  roof(specs: Spec[]) {
+    const [gx, gy, w] = this.spec.at;
+    for (let c = 0; c < w; c++) {
+      if (!specs.some(({ at: [x, y, ow, oh] }) => y + oh === gy && gx + c >= x && gx + c < x + ow)) continue;
+      const hole = this.d('T', c);
+      for (let i = c * SC; i < (c + 1) * SC; i++) if (this.g[0][i] === '.' && !(hole && i >= this.holeX(c) && i < this.holeX(c) + 4)) this.g[0][i] = '#';
+    }
   }
   cut(dr: Door) {
     if (dr.side === 'L' || dr.side === 'R') this.door(dr.side, dr.cell);
@@ -165,6 +177,10 @@ export class Kit extends RB {
     }
     return this;
   }
+  /** A mini-boss (letters '0'-'9'), standing on row `y` or the floor. */
+  mini(letter: string, x: number, y = this.F - 1) {
+    return this.e(x, y, letter);
+  }
   /** An item standing at (x, y) (y = the row just above what it stands on). */
   item(x: number, y: number, id: string) {
     return this.e(x, y, 'i', id);
@@ -219,15 +235,15 @@ export class Kit extends RB {
     const far = L ? 12 : this.W - 18;
     if (dr.gate === 'dj') {
       this.soft(near, T + 7, 6);
-      this.climb(far, near, this.F, T + 7);
+      this.climb(far, near, this.from, T + 7);
     } else if (dr.gate === 'ring') {
       // stand under the ring 8 rows below the landing; the ring is 7 tiles out, a row above it
       const rx = L ? 12 : this.W - 13;
       this.soft(L ? 8 : this.W - 17, T + 8, 9);
       this.e(rx, T - 1, 'O');
-      this.climb(L ? 17 : this.W - 23, L ? 8 : this.W - 17, this.F, T + 8);
+      this.climb(L ? 17 : this.W - 23, L ? 8 : this.W - 17, this.from, T + 8);
     } else {
-      this.climb(near, far, this.F, T);
+      this.climb(near, far, this.from, T);
     }
   }
   private autoTop(dr: Door) {
@@ -237,7 +253,7 @@ export class Kit extends RB {
       // double jump fall short of the grate above, a sling (and a double jump) clears it
       this.e(hx + 1, 6, 'O');
       this.soft(hx - 2, 17, 8);
-      this.climb(hx + 6, hx - 8, this.F, 17);
+      this.climb(hx + 6, hx - 8, this.from, 17);
       return;
     }
     if (dr.gate === 'drop') return;
@@ -250,7 +266,7 @@ export class Kit extends RB {
     const lx = side === 'R' ? hx : hx - 2;
     this.soft(lx, 4, 6).soft(hx, 2, 4);
     const nx = side === 'R' ? hx + 6 : hx - 8;
-    this.climb(side === 'R' ? hx + 3 : hx - 5, nx, this.F, 4);
+    this.climb(side === 'R' ? hx + 3 : hx - 5, nx, this.from, 4);
   }
 
   finish(): RoomDef {
@@ -268,7 +284,11 @@ export class Kit extends RB {
 }
 
 /** Build every room: cut the linked doorways, shape the gates, run each build(), then auto(). */
-export function buildWorld(specs: Spec[], links: Link[]): RoomDef[] {
+/**
+ * `grates`: every plain hole in a floor gets a grate ('=') you stand on, drop through with
+ * Down + Jump and jump up through, so a hole is never in your way.
+ */
+export function buildWorld(specs: Spec[], links: Link[], grates = false): RoomDef[] {
   const kits = new Map<string, Kit>();
   for (const s of specs) {
     if (kits.has(s.id)) throw new Error(`abbey: duplicate room id ${s.id}`);
@@ -323,7 +343,13 @@ export function buildWorld(specs: Spec[], links: Link[]): RoomDef[] {
       }
   for (const k of kits.values()) {
     k.spec.build?.(k);
+    if (k.spec.open && grates) k.roof(specs);
     k.auto();
+    if (!grates) continue;
+    for (const dr of k.doors) {
+      const other = kits.get(dr.to)!.doors.find((x) => x.to === k.id && x.side === 'T');
+      if (dr.side === 'B' && !dr.gate && other?.gate !== 'drop') k.soft(k.holeX(dr.cell), k.F, 4);
+    }
   }
   return [...kits.values()].map((k) => k.finish());
 }

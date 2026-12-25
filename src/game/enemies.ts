@@ -92,8 +92,11 @@ export abstract class Enemy extends Ent {
     if (g.hunter.fireWhip && kind !== 'holy' && kind !== 'cross') g.fx.burst(this.x, this.y, 'fire', 1, 4, { sheet: 'fire', life: 20 });
     if (this.hp <= 0) this.die(g);
   }
+  /** A guard that never comes back: the Hunter flag its death sets (see Game.loadRoom). */
+  onceFlag = '';
   die(g: Game) {
     this.dead = true;
+    if (this.onceFlag && !g.hunter.flags.includes(this.onceFlag)) g.hunter.flags.push(this.onceFlag);
     const h = g.hunter;
     h.kills++;
     h.bestiary[this.kind] = (h.bestiary[this.kind] || 0) + 1;
