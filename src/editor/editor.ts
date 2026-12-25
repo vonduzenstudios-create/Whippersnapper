@@ -258,7 +258,7 @@ export class Editor {
   private thumbs = new Map<RoomDef, { key: string; cv: HTMLCanvasElement }>();
 
   constructor(private g: Game) {
-    this.setWorld('ash');
+    this.setWorld(g.world);
     const hud = g.view.hud;
     hud.addEventListener('pointerdown', (e) => this.onDown(e));
     window.addEventListener('pointermove', (e) => this.onMove(e));
@@ -274,7 +274,7 @@ export class Editor {
   }
 
   /** Which map is being edited: each has its own code rooms and its own edits file. */
-  world: World = 'ash';
+  world: World = 'vael';
   setWorld(w: World) {
     this.world = w;
     this.base.clear();
@@ -289,7 +289,7 @@ export class Editor {
   }
   /** The edits file of the current map (for messages). */
   get editsFile() {
-    return this.world === 'abbey' ? 'ROOM_EDITS_ABBEY.JSON' : 'ROOM_EDITS.JSON';
+    return this.world === 'ash' ? 'ROOM_EDITS.JSON' : `ROOM_EDITS_${this.world.toUpperCase()}.JSON`;
   }
 
   // ================================================================ enter / leave
@@ -746,7 +746,7 @@ export class Editor {
     }
     const n = Object.keys(edits).length;
     try {
-      const res = await fetch(this.world === 'abbey' ? '/__editor/save?world=abbey' : '/__editor/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(edits) });
+      const res = await fetch(this.world === 'ash' ? '/__editor/save' : `/__editor/save?world=${this.world}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(edits) });
       const j = await res.json();
       if (!res.ok || !j.ok) throw new Error(j.error || res.statusText);
       this.saved.clear();

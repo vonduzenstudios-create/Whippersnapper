@@ -14,7 +14,7 @@ import { buildLeviathanSheet, buildGorgonSheet, buildColossusSheet, buildYetiShe
 import { buildItemSheet, buildCandleSheet, buildFxSheet, buildFireSheet, buildRelicFxSheet, buildRingSheet } from '../gfx/art_items';
 import { paintTiles } from '../gfx/tiles';
 import { buildBackdrop, buildWaterFront, Backdrop, WaterFront } from '../gfx/backdrops';
-import { buildRooms, RoomDef, Zone, CHASE_FLAG, ZONE_INFO, World } from '../world/rooms';
+import { buildRooms, RoomDef, Zone, CHASE_FLAG, ZONE_INFO, World, gatesOpen } from '../world/rooms';
 import { Room, FURNITURE } from '../world/room';
 import { Player } from './player';
 import { Ent, HitKind, Boss } from './ent';
@@ -24,6 +24,8 @@ import { SPACE_OF } from '../audio/mix';
 import { FX } from './fx';
 import { Hunter } from './stats';
 import { Candle, Pickup, RingAnchor, Altar, EnemyShot, Lever, Sign, Merchant, WhipDrop, Warp } from './objects';
+import { WayMirror, ashFires } from './vael_props';
+import type { Enemy } from './enemies';
 import { Avalanche, LEASH } from './avalanche';
 import { Cutscene } from './cutscene';
 import { spawnEnemy } from './spawn';
@@ -95,7 +97,7 @@ export interface Sheets {
 }
 
 /** The room a new game starts in, per map (the opening cinematic plays on the Ridge). */
-const START_ROOM: Record<World, string> = { ash: 'ridge', abbey: 'st_landing' };
+const START_ROOM: Record<World, string> = { vael: 'pa_ridge', ash: 'ridge', abbey: 'st_landing' };
 /** Frames for one full tide cycle in tidal rooms (low, rise, high, fall). */
 const TIDE_PERIOD = 900;
 /** Frames a boss's freeze frame holds on its pose before the talking starts. */
@@ -148,8 +150,8 @@ export class Game {
   ui: UI;
   editor: Editor;
   hunter = new Hunter();
-  /** Which map is loaded: the original game, or NEW GAME + (see setWorld). */
-  world: World = 'ash';
+  /** Which map is loaded (see setWorld). */
+  world: World = 'vael';
   player!: Player;
   defs: RoomDef[];
   grid = new Map<string, RoomDef>();
@@ -284,7 +286,7 @@ export class Game {
     this.buildEnemySheets();
     this.fx = new FX(this.view.sprites, { fx: this.sheets.fx, fire: this.sheets.fire });
     this.impact = new Impact(this);
-    this.defs = buildRooms();
+    this.defs = buildRooms(this.world);
     this.rebuildGrid();
     this.ui = new UI(this);
     this.editor = new Editor(this);
@@ -355,12 +357,12 @@ export class Game {
   }
 
   /**
-   * Switch maps: 'ash' is the original game, 'abbey' is NEW GAME + (the Drowned Abbey). Each
-   * has its own rooms, save slot and story text. Call before newGame/continueGame.
+   * Switch maps: 'vael' is NEW GAME, 'ash' the old keep, 'abbey' NEW GAME + (the Drowned
+   * Abbey). Each has its own rooms and save slot; both keeps tell the Korders' story. Call before newGame/continueGame.
    */
   setWorld(w: World) {
     Hunter.world = w;
-    setStoryWorld(w);
+    setStoryWorld(w === 'abbey' ? 'abbey' : 'ash');
     if (this.world === w) return;
     this.world = w;
     this.defs = buildRooms(w);
@@ -483,7 +485,7 @@ export class Game {
   liveTile(d: RoomDef, tx: number, ty: number) {
     const c = d.tiles[ty]?.[tx] ?? '#';
     const h = this.hunter, f = h.flags;
-    if (c === 'G' && d.gateFlag && f.includes(d.gateFlag)) return '.';
+    if (c === 'G' && gatesOpen(d, f)) return '.';
     if (c === 'N' && !(d.sealFlag && f.includes(d.sealFlag))) return '.';
     if (c === '~' && d.drainFlag && f.includes(d.drainFlag)) return '.';
     if (c === 'B' && h.broken.includes(`${d.id}:${tx},${ty}`)) return '.';
@@ -527,7 +529,7 @@ export class Game {
     // switches flipped earlier stay flipped, and broken stones stay broken
     const flags = this.hunter.flags;
     if (def.drainFlag && flags.includes(def.drainFlag)) room.drain();
-    if (def.gateFlag && flags.includes(def.gateFlag)) room.openGates();
+    if (gatesOpen(def, flags)) room.openGates();
     if (!def.sealFlag || !flags.includes(def.sealFlag)) room.unseal();
     for (const k of this.hunter.broken) {
       if (!k.startsWith(def.id + ':')) continue;
@@ -584,15 +586,23 @@ export class Game {
         case 'M':
           this.ents.push(new Merchant(this, x, bottom));
           break;
+        case 'Q':
+          this.ents.push(new WayMirror(this, x, bottom));
+          break;
         case 'W':
         case 'P':
           break;
         default: {
+          // a mini-boss of the rebuilt keep guards its room once: beaten, it stays beaten
+          const once = this.world === 'vael' && /\d/.test(e.t) ? `mini_${def.id}_${e.t}` : '';
+          if (once && flags.includes(once)) break;
           const en = spawnEnemy(this, e.t, x, bottom, e.arg);
+          if (en && once) (en as Enemy).onceFlag = once;
           if (en) this.ents.push(en);
         }
       }
     }
+    this.ents.push(...ashFires(this)); // curtains of ashfire ('F' tiles)
     if (def.warp && (!def.boss || this.hunter.beaten(def.boss))) this.ents.push(new Warp(this, def.warp));
     // her whip, lying where a hardcore hex dropped it
     const lost = this.hunter.lostWhip;
@@ -947,7 +957,7 @@ export class Game {
     if (def.drainFlag === flag && this.room.water) {
       this.drainT = 1; // updateDrain() lowers the water, then opens the gates
       this.message('THE SLUICE GROANS OPEN...', 150);
-    } else if (def.gateFlag === flag) this.openGates();
+    } else if (def.gateFlag?.split('+').includes(flag) && gatesOpen(def, h.flags)) this.openGates();
     if (def.sealFlag === flag) {
       // the avalanche has packed the doorway with snow
       this.room.seal();
@@ -1210,6 +1220,9 @@ export class Game {
     this.hint = '';
     this.testTick?.();
     this.hear(p);
+    // ashfire parts for the ward, and never closes on her while she is still inside it
+    this.room.fireOpen = false;
+    this.room.fireOpen = p.wardT > 0 || p.overlapsSolid();
     p.update();
     if (this.drainT > 0) this.updateDrain();
     if (this.room.def.tide && !this.tideHold) this.updateTide();
@@ -1269,7 +1282,8 @@ export class Game {
     if (this.boss && !this.boss.dead) this.music.setIntensity(this.boss.phase >= 2 ? 1 : 0);
     // boss trigger: once the hero is a few tiles inside the arena
     const rd = this.room.def;
-    if (rd.boss && !this.boss && !this.hunter.beaten(rd.boss) && p.x > 72 && p.x < this.room.W - 72 && p.y > 48) this.startBoss();
+    const [a0, a1] = rd.arena ? [(rd.arena[0] + 1.5) * TILE, (rd.arena[1] - 0.5) * TILE] : [72, this.room.W - 72];
+    if (rd.boss && !this.boss && !this.hunter.beaten(rd.boss) && p.x > a0 && p.x < a1 && p.y > 48) this.startBoss();
     // death timer
     if (this.deathT > 0 && ++this.deathT > 170) {
       this.deathT = 0;
@@ -1304,12 +1318,14 @@ export class Game {
   startBoss() {
     const def = this.room.def, info = BOSSES[def.boss || ''];
     if (!info) return;
-    // wall up every open tile on the room's outer edge (its doorways) until the boss dies
+    // wall up every open tile on the room's outer edge (its doorways) until the boss dies, or
+    // on the inner face of its walls if they are thick (RoomDef.arena)
     const r = this.room;
+    const x0 = def.arena ? def.arena[0] - 1 : 0, x1 = def.arena ? def.arena[1] + 1 : r.cols - 1;
     this.sealedDoors = [];
     for (let y = 0; y < r.rows; y++)
       for (let x = 0; x < r.cols; x++) {
-        const edge = x === 0 || y === 0 || x === r.cols - 1 || y === r.rows - 1;
+        const edge = x === x0 || y === 0 || x === x1 || y === r.rows - 1;
         if (edge && !r.solidAt(x, y)) {
           r.set(x, y, '#');
           this.sealedDoors.push([x, y]);
@@ -1320,6 +1336,7 @@ export class Game {
     this.shake(4, 20);
     const w = def.ents.find((e) => e.t === 'W');
     this.boss = info.make(this, w ? w.x * TILE + 8 : r.W / 2, w ? (w.y + 1) * TILE : r.H - 2 * TILE);
+    if (def.bossPower) this.boss.hp = this.boss.maxHp = Math.round(this.boss.maxHp * def.bossPower);
     this.ents.push(this.boss);
     // the hero stops and watches it make its entrance (see bossTalk for the end of it)
     this.bossScene();

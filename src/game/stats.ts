@@ -213,10 +213,10 @@ export class Hunter {
       return false;
     }
   }
-  /** Which map's save slot load/save/hasSave use (Game.setWorld sets it): NEW GAME + has its own. */
-  static world: 'ash' | 'abbey' = 'ash';
+  /** Which map's save slot load/save/hasSave use (Game.setWorld sets it): each map has its own. */
+  static world: 'vael' | 'ash' | 'abbey' = 'vael';
   static saveKey(world = Hunter.world) {
-    return world === 'abbey' ? SAVE_KEY + '_abbey' : SAVE_KEY;
+    return world === 'ash' ? SAVE_KEY : `${SAVE_KEY}_${world}`; // the old keep has the first slot
   }
   static hasSave(world = Hunter.world) {
     try {

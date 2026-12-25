@@ -21,6 +21,11 @@ src/
   gfx/art_portraits.ts  dialogue portraits (64x64 anime busts, `<speaker>_<face>`: vesna, anzel, pell, bellmother, wyrm, hound) and Pell's world sprite
   gfx/tiles.ts      paints a whole room's tile layer into one canvas (bricks, edges, moss, spikes, ledges)
   gfx/backdrops.ts  per-theme three.js backdrops: geometry, Lambert lighting, shaders, fog, motes
+  gfx/backdrops_vael.ts  the rebuilt keep's eight backdrops
+  gfx/stonework.ts  the masonry faces tiles.ts paints walls with (ashlar, rubble, panel, plate)
+  world/vael/       the rebuilt keep: areas, kit, links (see level-design.md)
+  game/story_vael.ts  its signs and lore stones
+  game/vael_props.ts  way mirrors (fast travel) and ashfire
   gfx/font.ts       5x7 bitmap font drawn on the HUD canvas
   gfx/view.ts       renderer, camera, sprite ShaderMaterial, Sheet/Sprite classes
   audio/audio.ts    AudioEngine: buses, echo per kind of place, limiter, ducking, playing an effect
@@ -29,6 +34,7 @@ src/
   audio/sfx.ts      the SFX table: every effect's recipe, loudness, number of takes, echo
   audio/instruments.ts  INSTRUMENTS and DRUMS: how one note of each is painted
   audio/score.ts    Score: the little language songs are written in; audio/songs.ts: the SONGS table
+  audio/songs_vael.ts  the rebuilt Vael Keep's ten area songs; audio/band.ts: the rock band both files share
   audio/mix.ts      SONG_LEVEL, and which zones echo as hall / cave / open / room (SPACE_OF)
   audio/bank.ts     Bank: paints sounds in web workers (worker.ts, paint.ts) and keeps them
   world/rooms.ts    prelude and castle rooms, built in code with the RB builder; THEMES, ZONES, ZONE_INFO (banner/map color/song)
@@ -143,7 +149,7 @@ World flags in use: `crypt_drained` (Flooded Crypt lever), `pass_buried` (the av
 - Nothing is synthesized live. Every effect and note is painted once into a buffer by plain JS (`audio/dsp.ts`), in up to 3 web workers so the game never hitches, and played as a sample. Effects are painted first, at page load; a song's notes when it's asked for (`music.prepare(name)` asks early).
 - `Game.hear(e)` calls `audio.from()` before each entity updates, so whatever it plays is panned and faded by where it is on screen. Pass `pan` in `play()` to override it.
 - New effect: a recipe in `SFX` (`audio/sfx.ts`). `n` is how many takes to paint, `verb` how much echo, `duck` how far the music dips.
-- New song: an entry in `SONGS` (`audio/songs.ts`), then its loudness in `SONG_LEVEL` (`audio/mix.ts`). Tracks with `layer: 1` only sound at intensity 1 (a boss's second phase).
+- New song: an entry in `SONGS` (`audio/songs.ts`; the rebuilt keep's are in `songs_vael.ts`), then its loudness in `SONG_LEVEL` (`audio/mix.ts`). Tracks with `layer: 1` only sound at intensity 1 (a boss's second phase).
 - `npm run audio` checks every song's bars and harmony. `npm run audio -- songs 30` or `-- sfx whip kill` writes WAV files to `audio_out/` (ignored by git) and prints their levels.
 
 ## Dialogue, boss entrances and the shop (0.14.0)

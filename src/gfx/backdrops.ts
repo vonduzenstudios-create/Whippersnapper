@@ -5,6 +5,7 @@ import { CAM_DIST, makeTexture, Sprite, Sheet } from './view';
 import { PixelCanvas, hex, shade, mix, RGBA } from './pixel';
 import { hash2, rng } from '../core/util';
 import type { Room } from '../world/room';
+import { buildVaelBackdrop } from './backdrops_vael'; // (it uses this file's helpers, only when called)
 
 export interface Backdrop {
   group: THREE.Group;
@@ -16,18 +17,18 @@ export interface Backdrop {
 }
 
 /** World-space rectangle that a plane at depth d must cover for every camera position in the room. */
-function extent(room: Room, d: number) {
+export function extent(room: Room, d: number) {
   const s = (CAM_DIST + d) / CAM_DIST;
   const ex = (VW / 2) * (s - 1) + 8, ey = (VH / 2) * (s - 1) + 8;
   return { x0: -ex, x1: room.W + ex, y0: -ey, y1: room.H + ey };
 }
 
-function plane(w: number, h: number, mat: THREE.Material) {
+export function plane(w: number, h: number, mat: THREE.Material) {
   return new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
 }
 
 /** Place a plane covering the room at depth d. */
-function wallPlane(room: Room, d: number, mat: THREE.Material, uvScale = 0): THREE.Mesh {
+export function wallPlane(room: Room, d: number, mat: THREE.Material, uvScale = 0): THREE.Mesh {
   const e = extent(room, d);
   const w = e.x1 - e.x0, h = e.y1 - e.y0;
   const m = plane(w, h, mat);
@@ -43,7 +44,7 @@ function wallPlane(room: Room, d: number, mat: THREE.Material, uvScale = 0): THR
 
 // ---------------------------------------------------------------- textures
 
-function stoneTex(base: RGBA, mortar: RGBA, rough: boolean, seed: number, skulls = false) {
+export function stoneTex(base: RGBA, mortar: RGBA, rough: boolean, seed: number, skulls = false) {
   const p = new PixelCanvas(64, 64);
   for (let y = 0; y < 64; y++)
     for (let x = 0; x < 64; x++) {
@@ -70,7 +71,7 @@ function stoneTex(base: RGBA, mortar: RGBA, rough: boolean, seed: number, skulls
   return t;
 }
 
-function checkerTex(a: RGBA, b: RGBA) {
+export function checkerTex(a: RGBA, b: RGBA) {
   const p = new PixelCanvas(32, 32);
   for (let y = 0; y < 32; y++)
     for (let x = 0; x < 32; x++) {
@@ -127,7 +128,7 @@ function shelfTex(seed: number) {
   return makeTexture(p, true);
 }
 
-function bannerTex() {
+export function bannerTex() {
   const p = new PixelCanvas(16, 48);
   p.rect(0, 0, 16, 40, hex('#6a1020'));
   p.poly([[0, 40], [16, 40], [16, 47], [8, 42], [0, 47]], hex('#6a1020'));
@@ -141,7 +142,7 @@ function bannerTex() {
   return makeTexture(p);
 }
 
-function ridgeTex(col: RGBA, seed: number, rough: number, w = 256, h = 64) {
+export function ridgeTex(col: RGBA, seed: number, rough: number, w = 256, h = 64) {
   const p = new PixelCanvas(w, h);
   const r = rng(seed);
   let y = h * 0.4;
@@ -158,7 +159,7 @@ function ridgeTex(col: RGBA, seed: number, rough: number, w = 256, h = 64) {
   return t;
 }
 
-function treeTex(seed: number) {
+export function treeTex(seed: number) {
   const p = new PixelCanvas(64, 96);
   const r = rng(seed);
   const col = hex('#0e0a16');
@@ -174,7 +175,7 @@ function treeTex(seed: number) {
 }
 
 /** Jagged mountain range with snow caps on the peaks and streaks down the gullies. */
-function peakTex(col: RGBA, cap: RGBA, seed: number, w = 512, h = 160) {
+export function peakTex(col: RGBA, cap: RGBA, seed: number, w = 512, h = 160) {
   const p = new PixelCanvas(w, h);
   const r = rng(seed);
   const peaks: { x: number; y: number; s: number }[] = [];
@@ -216,7 +217,7 @@ function pineTex(seed: number, col: RGBA, snow: RGBA) {
   return makeTexture(p);
 }
 
-function cloudTex(seed: number) {
+export function cloudTex(seed: number) {
   const p = new PixelCanvas(128, 32);
   const r = rng(seed);
   for (let i = 0; i < 14; i++) {
@@ -237,7 +238,7 @@ function cloudTex(seed: number) {
  * Stars and the moon are measured in world units (not UVs), so they stay round whatever
  * the room's shape: the old UV maths stretched the moon into an egg in wide rooms.
  */
-function skyMaterial(top: string, horizon: string, moon: boolean) {
+export function skyMaterial(top: string, horizon: string, moon: boolean) {
   return new THREE.ShaderMaterial({
     depthWrite: false,
     uniforms: {
@@ -267,14 +268,17 @@ function skyMaterial(top: string, horizon: string, moon: boolean) {
             c = mc;
           }
         }
-        c = floor(c * 24.0) / 24.0;
+        // few colors, dithered, stepped evenly to the eye (in linear light the dark end would band)
+        vec2 q = mod(px, 2.0);
+        c = pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2));
+        c = pow(floor(c * 40.0 + q.x * 0.5 + abs(q.x - q.y) * 0.25) / 40.0, vec3(2.2));
         gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>
       }`,
   });
 }
 
-function waterSurfaceMaterial(col: string, glint: string) {
+export function waterSurfaceMaterial(col: string, glint: string) {
   return new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -293,7 +297,7 @@ function waterSurfaceMaterial(col: string, glint: string) {
   });
 }
 
-function glowMaterial(color: string, strength = 1) {
+export function glowMaterial(color: string, strength = 1) {
   return new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -336,7 +340,7 @@ function sigilMaterial(color: string) {
 
 // ---------------------------------------------------------------- particles
 
-function motes(room: Room, n: number, color: string, depth: [number, number], size = 2) {
+export function motes(room: Room, n: number, color: string, depth: [number, number], size = 2) {
   const geo = new THREE.BufferGeometry();
   const pos = new Float32Array(n * 3);
   const seed = new Float32Array(n);
@@ -373,7 +377,7 @@ function motes(room: Room, n: number, color: string, depth: [number, number], si
 }
 
 /** Falling snow: points that drift down and sideways (wind > 0 blows right). */
-function snowfall(room: Room, n: number, depth: [number, number], size: number, wind: number, speed = 1) {
+export function snowfall(room: Room, n: number, depth: [number, number], size: number, wind: number, speed = 1) {
   const geo = new THREE.BufferGeometry();
   const pos = new Float32Array(n * 3);
   const seed = new Float32Array(n);
@@ -409,7 +413,7 @@ function snowfall(room: Room, n: number, depth: [number, number], size: number, 
 }
 
 /** The silhouette of Vael Keep on a far hill, with lit windows. */
-function distantCastle(): THREE.Group {
+export function distantCastle(): THREE.Group {
   const lambert = (o: THREE.MeshLambertMaterialParameters) => new THREE.MeshLambertMaterial(o);
   const dark = lambert({ color: '#18142a' });
   const castle = new THREE.Group();
@@ -441,7 +445,7 @@ function distantCastle(): THREE.Group {
  * Where distant mountain ranges are centered. Outdoor rooms with a sky cell above are
  * mostly seen from their bottom screen, so center on that; tall shafts use the middle.
  */
-function horizonMid(room: Room) {
+export function horizonMid(room: Room) {
   return room.def.h <= 2 ? room.H - VH / 2 : room.H / 2;
 }
 
@@ -1415,6 +1419,10 @@ export function buildBackdrop(room: Room, candleSheet: Sheet): Backdrop {
       lights.push({ l: pulse, base: 0.9, seed: 7 });
       g.add(motes(room, 70, '#ff6020', [5, 140], 2));
       break;
+    }
+    default: {
+      const mood = buildVaelBackdrop(theme, { room, g, floorY, anim, lights, addTorch, floorPlane, ceilingPlane, chain });
+      if (mood) ({ bg, fog } = mood);
     }
   }
 

@@ -3,14 +3,10 @@ import { PixelCanvas, hex, RGBA, shade, mix } from './pixel';
 import { hash2 } from '../core/util';
 import type { Theme } from '../world/rooms';
 import { TILE } from '../config';
+import { FacePal, faceSheet, FACE_W, FACE_H } from './stonework';
 
-interface TilePal {
-  base: RGBA;
-  mortar: RGBA;
-  hl: RGBA;
-  top: RGBA;
-  top2: RGBA;
-  rough: boolean;
+/** The wall's stone (see stonework.ts), what grows or lies on top of it, and the ledges. */
+interface TilePal extends FacePal {
   plat: RGBA;
   platD: RGBA;
 }
@@ -67,12 +63,31 @@ export function paletteFor(theme: Theme): TilePal {
       return { base: hex('#2c3842'), mortar: hex('#0e1418'), hl: hex('#58707e'), top: hex('#245446'), top2: hex('#3e8466'), rough: true, plat: hex('#6a7e78'), platD: hex('#34443e') };
     case 'library': // warm tan-gold sandstone, a green reading carpet, oak shelf boards
       return { base: hex('#6a5a3c'), mortar: hex('#241a0e'), hl: hex('#a89062'), top: hex('#1e5a46'), top2: hex('#3a8a68'), rough: false, plat: hex('#8a6434'), platD: hex('#4a3016') };
+    // the rebuilt Vael Keep
+    case 'throat': // great violet-grey blocks, cold and very old
+      return { base: hex('#443f56'), mortar: hex('#17142a'), hl: hex('#8078a4'), top: hex('#2c4a52'), top2: hex('#4c7c80'), rough: false, joint: 'moss', plat: hex('#5c566e'), platD: hex('#28243a') };
+    case 'theatre': // dark wainscot, gilt lozenges, a crimson runner
+      return { base: hex('#4a2026'), mortar: hex('#180a0e'), hl: hex('#94505a'), top: hex('#8a1c30'), top2: hex('#d8a448'), rough: false, face: 'panel', plat: hex('#7a3a2a'), platD: hex('#34140e') };
+    case 'clock': // riveted brass gone green at the seams
+      return { base: hex('#6a5030'), mortar: hex('#1c140a'), hl: hex('#c89a54'), top: hex('#3e6a5a'), top2: hex('#e0b868'), rough: false, face: 'plate', plat: hex('#8a6a3a'), platD: hex('#3c2a14') };
+    case 'rampart': // wind-scoured slate-blue wall, frost on the walk
+      return { base: hex('#46506a'), mortar: hex('#181c2c'), hl: hex('#8a9abc'), top: hex('#5a6478'), top2: hex('#aab8d0'), rough: false, plat: hex('#6a5442'), platD: hex('#30241c') };
+    case 'mire': // drowned fieldstone under peat and sedge
+      return { base: hex('#3a4030'), mortar: hex('#12160e'), hl: hex('#6c7852'), top: hex('#3c5a24'), top2: hex('#84a040'), rough: true, joint: 'moss', plat: hex('#5c4a30'), platD: hex('#2a2012') };
+    case 'glasshouse': // white-green stone the garden is eating
+      return { base: hex('#566a5e'), mortar: hex('#1a261e'), hl: hex('#9cb8a4'), top: hex('#2c6a34'), top2: hex('#66b04c'), rough: false, joint: 'moss', plat: hex('#7a8a80'), platD: hex('#34443a') };
+    case 'observatory': // midnight marble, gilt in the courses
+      return { base: hex('#343c68'), mortar: hex('#10142c'), hl: hex('#7484c8'), top: hex('#2a3a8a'), top2: hex('#e0c070'), rough: false, joint: 'gilt', plat: hex('#8a7444'), platD: hex('#3a2e18') };
+    case 'chapel': // charred ashlar, still alight in the joints
+      return { base: hex('#3c3230'), mortar: hex('#140c0a'), hl: hex('#7c6660'), top: hex('#6a6058'), top2: hex('#b8aa9c'), rough: false, joint: 'ember', plat: hex('#4a3a34'), platD: hex('#1c1210') };
   }
 }
 
 const SNOWY: Theme[] = ['snow', 'ice', 'rooftop', 'aqueduct'];
+/** A 4 x 4 ordered dither. */
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 /** Themes whose floors get a carpet/trim stripe instead of grass tufts. */
-const TRIMMED: Theme[] = ['hall', 'stair', 'shrine', 'belfry', 'library', 'temple', 'forge', 'crystal', 'gaol'];
+const TRIMMED: Theme[] = ['hall', 'stair', 'shrine', 'belfry', 'library', 'temple', 'forge', 'crystal', 'gaol', 'theatre', 'clock', 'observatory'];
 
 /** Book cover colors for the library's bookcases. */
 const BOOKS = ['#7a1e34', '#2e4a3a', '#3a3a68', '#8a5a2a', '#5a2a5a', '#6a6a3a', '#2a5a68', '#8a3a2a'].map((c) => hex(c));
@@ -178,29 +193,11 @@ export function paintTiles(tiles: string[][], theme: Theme, layer: 'all' | 'main
     const c = tiles[y][x];
     return c === '#' || c === 'B' || c === 'H' || c === 'N' || ramp(c);
   };
-  /** The color of the stone wall at a pixel (bricks, mortar, the odd skull in rough walls). */
+  /** The color of the stone wall at a pixel. */
+  const sheet = faceSheet(theme, pal);
   const brick = (gx: number, gy: number): RGBA => {
-    const brickH = 8;
-    const row = Math.floor(gy / brickH);
-    const bw = pal.rough ? 12 + Math.floor(hash2(row, 7) * 8) : 16;
-    const off = row % 2 ? bw / 2 : 0;
-    const bx = Math.floor((gx + off) / bw);
-    const lx = (gx + off) % bw, ly = gy % brickH;
-    if (ly === 0 || lx === 0) return pal.mortar;
-    const v = hash2(bx, row, 3);
-    let col = shade(pal.base, 0.86 + v * 0.28);
-    if (ly === 1 || lx === 1) col = mix(col, pal.hl, 0.35);
-    if (ly === brickH - 1 || lx === bw - 1) col = shade(col, 0.78);
-    const n = hash2(gx, gy, 11);
-    if (n < 0.06) col = shade(col, 0.8);
-    else if (n > 0.96) col = mix(col, pal.hl, 0.4);
-    if (pal.rough && hash2(bx, row, 5) < 0.04 && lx > 3 && lx < bw - 3 && ly > 1 && ly < 7) {
-      // embedded skull
-      const sx = lx - bw / 2, sy = ly - 4;
-      if (sx * sx + sy * sy < 7) col = hex('#cfc4a4');
-      if ((sx === -1 || sx === 1) && sy === 0) col = hex('#1a1210');
-    }
-    return col;
+    const i = ((gy % FACE_H) * FACE_W + (gx % FACE_W)) * 3;
+    return [sheet[i], sheet[i + 1], sheet[i + 2], 255];
   };
   const trimmed = TRIMMED.includes(theme);
   // distance from open space, used to darken deep wall interiors
@@ -226,6 +223,16 @@ export function paintTiles(tiles: string[][], theme: Theme, layer: 'all' | 'main
       depth[y].push(d);
     }
   }
+
+  // how much light reaches the wall at a tile corner: the tiles round it, averaged, so the
+  // dark sets in smoothly instead of tile by tile
+  const LIGHT = [1.04, 1, 0.74, 0.52, 0.36];
+  const lightAt = (x: number, y: number) => {
+    let sum = 0;
+    for (const [i, j] of [[-1, -1], [0, -1], [-1, 0], [0, 0]])
+      sum += LIGHT[depth[Math.min(rows - 1, Math.max(0, y + j))][Math.min(cols - 1, Math.max(0, x + i))]];
+    return sum / 4;
+  };
 
   for (let ty = 0; ty < rows; ty++)
     for (let tx = 0; tx < cols; tx++) {
@@ -260,9 +267,14 @@ export function paintTiles(tiles: string[][], theme: Theme, layer: 'all' | 'main
           }
         }
       } else if (c === '#' || c === 'B') {
-        const dk = [1, 1, 0.78, 0.58, 0.42][depth[ty][tx]];
+        const a = lightAt(tx, ty), b = lightAt(tx + 1, ty), d = lightAt(tx, ty + 1), e = lightAt(tx + 1, ty + 1);
         for (let y = 0; y < TILE; y++)
-          for (let x = 0; x < TILE; x++) p.set(ox + x, oy + y, shade(brick(ox + x, oy + y), dk));
+          for (let x = 0; x < TILE; x++) {
+            const u = x / TILE, v = y / TILE;
+            let l = (a * (1 - u) + b * u) * (1 - v) + (d * (1 - u) + e * u) * v;
+            l = Math.round(l * 12 + BAYER[(y & 3) * 4 + (x & 3)] / 16 - 0.5) / 12; // in steps, dithered
+            p.set(ox + x, oy + y, shade(brick(ox + x, oy + y), l));
+          }
         // exposed edges
         if (!solid(tx, ty - 1) && snowy) {
           // a thick, lumpy snow cap that spills a little over the edge
@@ -276,17 +288,21 @@ export function paintTiles(tiles: string[][], theme: Theme, layer: 'all' | 'main
           for (let x = 0; x < TILE; x++) {
             p.set(ox + x, oy, pal.hl);
             p.set(ox + x, oy + 1, mix(pal.base, pal.hl, 0.5));
-            const h = hash2(ox + x, oy, 9);
+            const gx = ox + x, h = hash2(gx, oy, 9);
             if (!trimmed) {
-              if (h < 0.5) p.set(ox + x, oy, pal.top2);
-              if (h < 0.3) p.set(ox + x, oy + 1, pal.top);
-              if (h < 0.12) p.set(ox + x, oy + 2, pal.top);
-              if (h > 0.85) p.set(ox + x, oy - 1, pal.top2);
+              // turf: a ragged mat hanging over the edge, with blades standing up out of it
+              const deep = 2 + Math.round(1.2 + Math.sin(gx * 0.45 + ty * 2) + hash2(gx >> 1, ty, 10) * 1.6);
+              for (let y = 0; y < deep; y++) p.set(gx, oy + y, y === 0 ? pal.top2 : y === deep - 1 ? shade(pal.top, 0.6) : h > 0.6 ? mix(pal.top, pal.top2, 0.4) : pal.top);
+              if (h > 0.62) p.set(gx, oy - 1, pal.top2);
+              if (h > 0.86) p.set(gx, oy - 2, mix(pal.top2, pal.hl, 0.3));
+              if (h > 0.96) p.set(gx + 1, oy - 3, pal.top2);
             } else {
-              // carpet runner / trim
-              p.set(ox + x, oy, pal.top2);
-              p.set(ox + x, oy + 1, pal.top);
-              p.set(ox + x, oy + 2, shade(pal.top, 0.6));
+              // a runner: a bright hem, a woven border, a fringe
+              p.set(gx, oy, pal.top2);
+              p.set(gx, oy + 1, mix(pal.top, pal.top2, 0.25));
+              p.set(gx, oy + 2, gx % 8 < 2 ? pal.top2 : pal.top);
+              p.set(gx, oy + 3, shade(pal.top, 0.62));
+              if (gx % 2) p.set(gx, oy + 4, shade(pal.top, 0.5));
             }
           }
         }
@@ -331,19 +347,23 @@ export function paintTiles(tiles: string[][], theme: Theme, layer: 'all' | 'main
         // iron band
         for (let x = 0; x < TILE; x++) p.set(ox + x, oy + 8, hex('#3a3440'));
       } else if (c === '=') {
-        const lw = 6;
+        // a ledge: a beam lit along the top, with capped ends and an iron bracket under each end
+        const lw = 6, end = (x: number) => tiles[ty][x] !== '=';
         for (let y = 0; y < lw; y++)
           for (let x = 0; x < TILE; x++) {
-            let col = y === 0 ? mix(pal.plat, hex('#ffffff'), 0.25) : y === lw - 1 ? pal.platD : pal.plat;
-            if (pal.rough) {
-              // bone/plank ledge
-              if ((ox + x) % 8 === 0) col = pal.platD;
-            } else if ((ox + x) % 16 === 0) col = pal.platD;
-            p.set(ox + x, oy + y, shade(col, 0.92 + hash2(ox + x, oy, 4) * 0.12));
+            const gx = ox + x;
+            let col = y === 0 ? mix(pal.plat, hex('#ffffff'), 0.3) : y === 1 ? mix(pal.plat, hex('#ffffff'), 0.1) : y === lw - 1 ? pal.platD : pal.plat;
+            if (y > 0 && y < lw - 1 && hash2(gx >> 2, oy + y, 4) < 0.3) col = shade(col, 0.84); // grain
+            if (gx % (pal.rough ? 8 : 24) === 0 && y > 0) col = pal.platD; // joints
+            p.set(gx, oy + y, col);
           }
-        // brackets under the ledge
-        if (tx % 2 === 0) {
-          p.line(ox + 4, oy + lw, ox + 8, oy + lw + 4, pal.platD, 2);
+        for (const [side, x0, dir] of [[tx - 1, ox, 1], [tx + 1, ox + TILE - 1, -1]] as [number, number, number][]) {
+          if (!end(side)) continue;
+          p.rect(dir > 0 ? x0 : x0 - 2, oy, 3, lw + 1, pal.platD);
+          p.rect(dir > 0 ? x0 : x0 - 2, oy, 3, 1, pal.hl);
+          p.set(x0 + dir, oy + 3, pal.hl);
+          p.line(x0 + dir * 3, oy + lw + 5, x0 + dir * 9, oy + lw, pal.platD, 2);
+          p.rect(x0 + dir * 3 - (dir > 0 ? 1 : 0), oy + lw, 2, 7, pal.platD);
         }
       } else if (c === 'G') {
         // iron portcullis: see-through bars, a beam on top, spiked feet at the bottom

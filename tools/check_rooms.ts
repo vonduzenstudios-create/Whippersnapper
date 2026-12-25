@@ -8,8 +8,8 @@ import { ENEMY, ENEMY_LETTER, ITEMS } from '../src/game/data';
 import { HINTS, LORE } from '../src/game/story';
 import { BOSSES_IDS } from './check_rooms_ids';
 
-// --abbey checks NEW GAME +'s map (the Drowned Abbey) instead of the original one
-const world = process.argv.includes('--abbey') ? 'abbey' : 'ash';
+// Checks the rebuilt Vael Keep; --ash checks the old keep, --abbey NEW GAME +'s Drowned Abbey
+const world = process.argv.includes('--abbey') ? 'abbey' : process.argv.includes('--ash') ? 'ash' : 'vael';
 const rooms = buildRooms(world);
 const grid = new Map<string, RoomDef>();
 const problems: string[] = [];
@@ -21,7 +21,7 @@ for (const r of rooms)
       grid.set(k, r);
     }
 
-const OPEN = '.=~GN';
+const OPEN = '.=~GNB'; // (a doorway of cracked stones is a doorway)
 const tileAt = (gtx: number, gty: number) => {
   const d = grid.get(`${Math.floor(gtx / 24)},${Math.floor(gty / 14)}`);
   return d ? { d, c: d.tiles[gty - d.gy * 14][gtx - d.gx * 24] } : null;
