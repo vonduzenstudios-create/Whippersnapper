@@ -8,7 +8,7 @@
 //
 // Ability gates live on the links: a link can carry a gate (double jump, grapple ring,
 // slide, Sinew Coil, breakable wall, lever gate, one-way drop) that shapes the doorway on
-// one side. tools/check_abbey.ts plays every room with a small physics model to prove the
+// one side. tools/check_map.ts plays every room with a small physics model to prove the
 // map can be finished, in order.
 import type { RoomDef, Zone, Theme, EntDef } from './rooms';
 import { RB } from './rb';

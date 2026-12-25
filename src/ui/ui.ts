@@ -2,7 +2,7 @@
 import type { Game } from '../game/game';
 import { drawText, drawBigText, textWidth } from '../gfx/font';
 import { VW, VH, SCREEN_COLS, SCREEN_ROWS } from '../config';
-import { ITEMS, ENEMY, PICKUP_NAMES, dropChance, DIFFICULTIES, SHOP, xpForLevel } from '../game/data';
+import { ITEMS, ENEMY, ENEMY_LETTER, PICKUP_NAMES, dropChance, DIFFICULTIES, SHOP, xpForLevel } from '../game/data';
 import { BOSSES } from '../game/bosses';
 import { drawHud, HUD_STYLES, HudStyle, loadHudStyle, saveHudStyle } from './hud';
 import { Hunter } from '../game/stats';
@@ -495,7 +495,7 @@ export class UI {
       return;
     }
     if (tab === 'bestiary') {
-      const n = Object.keys(ENEMY).filter((k) => !ENEMY[k].test).length;
+      const n = this.beasts().length;
       if (inp.cancel || inp.mLeft) return back();
       if (inp.mUp) this.sel = (this.sel + n - 1) % n;
       if (inp.mDown) this.sel = (this.sel + 1) % n;
@@ -1426,10 +1426,23 @@ export class UI {
     if (this.focus === 'panel' && list[this.sel]) drawText(c, ITEMS[list[this.sel]].desc.toUpperCase() + '  CONFIRM: USE', x + w / 2, y + 190, GOLD, '#000', 'center');
   }
 
+  /** The bestiary's pages: everything that lives somewhere in the loaded map, and anything already slain. */
+  private beasts() {
+    const here = new Set<string>();
+    for (const d of this.g.defs) {
+      if (d.boss) here.add(d.boss);
+      for (const e of d.ents) {
+        const base = Object.keys(ENEMY_LETTER).find((k) => ENEMY_LETTER[k] === e.t);
+        if (base) here.add(e.arg && ENEMY[e.arg] ? e.arg : base);
+      }
+    }
+    return Object.keys(ENEMY).filter((k) => here.has(k) || this.g.hunter.bestiary[k]);
+  }
+
   /** Enemy list on the left, details of the selected one on the right. Stats unlock after the first kill. */
   drawBestiary(x: number, y: number, w: number) {
     const c = this.ctx, g = this.g, h = g.hunter;
-    const kinds = Object.keys(ENEMY).filter((k) => !ENEMY[k].test);
+    const kinds = this.beasts();
     const found = kinds.filter((k) => h.bestiary[k]).length;
     drawText(c, 'BESTIARY', x + 10, y + 10, GOLD);
     drawText(c, `${found}/${kinds.length} RECORDED`, x + w - 10, y + 10, DIM, '#000', 'right');

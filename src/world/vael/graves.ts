@@ -232,7 +232,7 @@ export const OSSUARY: Spec[] = [
     },
   },
   {
-    id: 'os_lair', name: 'The Ossuary Lair', zone: 'ossuary', theme: 'lair', at: [12, 6, 2, 2], extra: { boss: 'wyrm' },
+    id: 'os_lair', name: 'The Ossuary Lair', zone: 'ossuary', theme: 'lair', at: [12, 6, 2, 2], extra: { boss: 'wyrm', bossPower: 2 },
     build: (k) => {
       k.ledges([[5, 22, 7], [36, 22, 7], [13, 19, 6], [29, 19, 6], [20, 16, 8], [13, 13, 6], [29, 13, 6]]);
       k.e(14, 7, 'O').e(24, 6, 'O').e(34, 7, 'O').e(24, 14, 'W');

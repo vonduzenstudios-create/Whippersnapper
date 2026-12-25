@@ -21,6 +21,11 @@ src/
   gfx/art_portraits.ts  dialogue portraits (64x64 anime busts, `<speaker>_<face>`: vesna, anzel, pell, bellmother, wyrm, hound) and Pell's world sprite
   gfx/tiles.ts      paints a whole room's tile layer into one canvas (bricks, edges, moss, spikes, ledges)
   gfx/backdrops.ts  per-theme three.js backdrops: geometry, Lambert lighting, shaders, fog, motes
+  gfx/backdrops_vael.ts  the rebuilt keep's eight backdrops
+  gfx/stonework.ts  the masonry faces tiles.ts paints walls with (ashlar, rubble, panel, plate)
+  world/vael/       the rebuilt keep: areas, kit, links (see level-design.md)
+  game/story_vael.ts  its signs and lore stones
+  game/vael_props.ts  way mirrors (fast travel) and ashfire
   gfx/font.ts       5x7 bitmap font drawn on the HUD canvas
   gfx/view.ts       renderer, camera, sprite ShaderMaterial, Sheet/Sprite classes
   audio/audio.ts    AudioEngine: buses, generated reverb, noise, every SFX recipe (SFX table)

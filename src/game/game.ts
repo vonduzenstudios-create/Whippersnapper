@@ -1240,6 +1240,7 @@ export class Game {
     this.shake(4, 20);
     const w = def.ents.find((e) => e.t === 'W');
     this.boss = info.make(this, w ? w.x * TILE + 8 : r.W / 2, w ? (w.y + 1) * TILE : r.H - 2 * TILE);
+    if (def.bossPower) this.boss.hp = this.boss.maxHp = Math.round(this.boss.maxHp * def.bossPower);
     this.ents.push(this.boss);
     // the hero stops and watches it make its entrance (see bossTalk for the end of it)
     this.bossScene();

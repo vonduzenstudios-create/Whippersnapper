@@ -13,7 +13,7 @@
 // (the Tithe Gardens) -> Raven Mantle (the Bell Tower) -> Undertow Pearl (the Sea Caves) ->
 // Sinew Coil (the Penitents' Gaol) -> Duskwing Shroud (the Saltworks) -> Ashglass Ward (the
 // Glass Choir). Each lies on the floor of an empty boss chamber for now.
-// tools/check_abbey.ts (npm run check:abbey) proves that order works.
+// tools/check_map.ts (npm run check:abbey) proves that order works.
 //
 // Rows: a room one cell high has its floor at row 12 (k.F); two cells high, 26; three, 40;
 // four, 54. Side doorways are rows 8-11 of their cell; ceiling holes columns 10-13 of theirs.

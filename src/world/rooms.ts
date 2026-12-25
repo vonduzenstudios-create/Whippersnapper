@@ -121,6 +121,8 @@ export interface RoomDef {
    * of the arena. The fight walls the doorways up here instead of on the room's outer edge.
    */
   arena?: [number, number];
+  /** How much more health the boss has here than usual (the Wyrm is the rebuilt keep's last fight). */
+  bossPower?: number;
   /** Gate tiles ('G') in this room open once this Hunter flag is set ('a+b' = once both are). */
   gateFlag?: string;
   /** The room's water drains away once this Hunter flag is set. */

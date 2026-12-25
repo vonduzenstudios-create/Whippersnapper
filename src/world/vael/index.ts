@@ -5,13 +5,13 @@
 //         -> Frostrunner Greaves (Lady Marrow) and Raven Mantle (the Castellan), in any order
 //   Greaves -> the Stalker's seal; the Mire -> Undertow Pearl
 //   Mantle  -> the Baron's seal; the Library's lens lever
-//   Pearl + Mantle -> the Glasshouse -> Sinew Coil
+//   Pearl or Mantle -> the Glasshouse -> Sinew Coil
 //   Coil  -> the Gale Roofs -> Duskwing Shroud
 //   Shroud -> the Observatory: the Star-Reader's seal; the Cinder Chapel -> Ashglass Ward
 //   three seals + Ward -> the Ossuary, under where you first stood
 //
 // Each room is a rectangle on the map grid (`at`), drawn by its build(); the doorways and the
-// gates on them come from LINKS below (see abbey_kit.ts). tools/check_vael.ts plays the map
+// gates on them come from LINKS below (see abbey_kit.ts). tools/check_map.ts plays the map
 // (npm run check:vael) and proves the order, every room, and that nothing traps you.
 import type { RoomDef } from '../rooms';
 import { buildWorld, Link } from '../abbey_kit';
